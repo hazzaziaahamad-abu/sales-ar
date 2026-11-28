@@ -10,6 +10,7 @@ import { createMiddlewareClient } from "@/lib/supabase/middleware";
 // /flow + /api/public/contact-flow — مسار الاتصال للموظفين، عرض فقط (مفاتيح محدّدة)
 // /api/public/meeting-plan — محتوى خطة اجتماع العميل (قراءة عامة، التعديل يتحقق من السوبر أدمن داخل المسار)
 // /salon-room + /api/salon-room — إدارة مستشاري الصالونات (محروسة بكود الفريق وكوكي موقّع داخل المسارات)
+// /intake + /api/public/salon-intake — استبيان المالكة (محروس بكود الصالون داخل المسار)
 const PUBLIC_PATHS = [
   "/login",
   "/auth/callback",
@@ -22,6 +23,8 @@ const PUBLIC_PATHS = [
   "/api/public/client-meeting/",
   "/salon-room",
   "/api/salon-room",
+  "/intake",
+  "/api/public/salon-intake",
   "/content/",
   "/api/public/content-plan/",
   "/api/offer/track",

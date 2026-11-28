@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getRoomAccess } from "@/lib/api/salon-room-auth";
@@ -26,9 +27,19 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ entity: s
     const next = p.fields.stage as Stage | undefined;
     if (next && next !== "lead" && !before.converted_at) stamps.converted_at = now;
     if (next && CONTRACTED_STAGES.includes(next) && !before.contracted_at) stamps.contracted_at = now;
+    // كود الاستبيان: يتولّد في السيرفر دائماً (أي قيمة غير null = كود جديد)، وnull يوقف الرابط.
+    if ("intake_code" in b) {
+      if (b.intake_code === null) stamps.intake_code = null as unknown as string;
+      else {
+        const used = new Set(((await supabaseAdmin.from("consult_clients").select("intake_code").not("intake_code", "is", null)).data ?? []).map((r) => r.intake_code));
+        let code = "";
+        for (let i = 0; i < 20 && (!code || used.has(code)); i++) code = String(crypto.randomInt(10_000_000, 100_000_000));
+        stamps.intake_code = code;
+      }
+    }
     const { data, error } = await supabaseAdmin.from("consult_clients")
       .update({ ...p.fields, ...stamps, updated_at: now }).eq("id", id).eq("org_id", orgId).select(CLIENT_COLS).single();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return NextResponse.json({ error: error.code === "23505" ? "تعارض في الكود — جرّبي مرة ثانية" : error.message }, { status: error.code === "23505" ? 409 : 500 });
     let log = null;
     if (p.fields.stage && p.fields.stage !== before.stage) {
       const res = await supabaseAdmin.from("consult_logs").insert({

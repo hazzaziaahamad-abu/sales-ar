@@ -13,6 +13,7 @@ import CampaignsView from "@/components/offer/SalonCampaigns";
 import { DEFAULT_MARKETING, marketingTotals } from "@/lib/salon-campaigns";
 import { goalsProgress } from "./metrics";
 import { SessionCard } from "./FreeSession";
+import IntakeCard from "./IntakeCard";
 import {
   HEALTH, LEAD_STATUSES, LOG_KINDS, PLAYBOOK, PRIORITIES, SEGMENTS, SOURCES, STAGES, WORK_STAGES, addDays, phaseWindows, stageLabel,
   type Health, type LogKind, type Priority, type RoomClient, type RoomTask, type Stage,
@@ -188,6 +189,9 @@ export default function ClientPanel({ client: c, data, me, ops, onClose, copy }:
 
           {/* ─── الجلسة المجانية (الاستقطاب) ─── */}
           <SessionCard client={c} targets={data.targets} patch={patch} copy={copy} />
+
+          {/* ─── استبيان البيانات الأولية (المالكة تعبّيه بنفسها بالكود) ─── */}
+          <IntakeCard client={c} patch={(p) => patch(p)} copy={copy} />
 
           {/* ─── خطة التنفيذ (الجدول الزمني) ─── */}
           {!lead && (
