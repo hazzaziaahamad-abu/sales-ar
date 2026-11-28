@@ -33,7 +33,7 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
       { id: "city", kind: "text", label: "المدينة", profile: "city" },
       { id: "district", kind: "text", label: "حي الصالون / موقعه", only: "salon" },
       { id: "home_areas", kind: "textarea", label: "وش الأحياء أو المدن اللي تغطونها بالخدمات المنزلية؟", only: "home" },
-      { id: "years", kind: "choice", label: "كم صار للصالون مفتوح؟", options: ["أقل من سنة", "١–٣ سنوات", "٣–٥ سنوات", "أكثر من ٥ سنوات"] },
+      { id: "years", kind: "choice", label: "كم صار لك في هذا النشاط؟", options: ["أقل من سنة", "١–٣ سنوات", "٣–٥ سنوات", "أكثر من ٥ سنوات"] },
       { id: "branches", kind: "number", label: "عدد الفروع", unit: "فرع", max: 100, only: "salon" },
       { id: "staff", kind: "number", label: "عدد الموظفات (الخبيرات)", unit: "موظفة", max: 500 },
       { id: "chairs", kind: "number", label: "عدد الكراسي / الغرف", unit: "كرسي", max: 500, only: "salon" },
@@ -71,7 +71,7 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
   {
     id: "clients", title: "العميلات والتشغيل", intro: "كيف تشتغلون اليوم مع العميلة من الحجز لين ترجع.",
     fields: [
-      { id: "booking", kind: "multi", label: "كيف تحجز العميلة؟", options: ["اتصال", "واتساب", "إنستقرام", "نظام / تطبيق حجز", "تجي بدون موعد"] },
+      { id: "booking", kind: "multi", label: "كيف تحجز العميلة؟", options: ["اتصال", "واتساب", "إنستقرام", "نظام / تطبيق حجز", "تجي بدون موعد (للصالون)"] },
       { id: "ret_followup", kind: "textarea", label: "هل تتواصلون مع العميلة بعد الزيارة أو تذكّرونها بموعدها الجاي؟ كيف؟", note: "ret_followup" },
       { id: "ret_absent", kind: "textarea", label: "لما تغيب عميلة شهرين — هل أحد ينتبه ويتواصل معها؟", note: "ret_absent" },
       { id: "up_commission", kind: "textarea", label: "كيف رواتب الموظفات؟ هل فيه عمولة على الخدمات أو الإضافات؟", note: "up_commission" },
