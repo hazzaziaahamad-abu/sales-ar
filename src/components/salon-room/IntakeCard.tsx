@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import { ClipboardEdit, Copy, MessageCircle, RefreshCw, Ban, ChevronDown, KeyRound, CheckCircle2, Clock, Eye, Loader2 } from "lucide-react";
 import { intlPhone } from "@/lib/salon-growth";
 import {
-  EMPTY_INTAKE, INTAKE_PATH, INTAKE_SECTIONS, answerText, formatIntakeCode, intakeProgress, isAnswered, type Intake,
+  EMPTY_INTAKE, INTAKE_PATH, INTAKE_SECTIONS, answerText, fieldVisible, formatIntakeCode, intakeCosts, intakeProgress, isAnswered, type Intake,
 } from "@/lib/salon-intake";
 import type { RoomClient } from "@/lib/salon-room";
 import { Badge, SectionTitle, accGrad, btnGhost, btnPrimary, card, fmt, timeAgo } from "./ui";
@@ -101,8 +101,9 @@ export default function IntakeCard({ client: c, patch, copy }: {
           {open && (
             <div className="mt-3 space-y-3">
               {INTAKE_SECTIONS.map((s) => {
-                const rows = s.fields.filter((f) => isAnswered(answers[f.id]));
+                const rows = s.fields.filter((f) => fieldVisible(f, answers) && isAnswered(answers[f.id]));
                 if (!rows.length) return null;
+                const costs = s.id === "costs" ? intakeCosts(answers) : null;
                 return (
                   <div key={s.id} className="rounded-2xl bg-[var(--surface-2)] p-3">
                     <div className="mb-2 text-xs font-black text-[var(--acc)]">{s.title}</div>
@@ -116,6 +117,16 @@ export default function IntakeCard({ client: c, patch, copy }: {
                         </div>
                       ))}
                     </dl>
+                    {costs && (
+                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--line)] pt-2 text-xs font-black text-[var(--ink)]">
+                        <span>الإجمالي ≈ {fmt(costs.total)} ر.س</span>
+                        {costs.profit !== null && (
+                          <span style={{ color: costs.profit >= 0 ? "#16A34A" : "#DC2626" }}>
+                            الربح التقريبي {fmt(costs.profit)} ر.س ({fmt(costs.margin ?? 0)}٪ من الدخل)
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

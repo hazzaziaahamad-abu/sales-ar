@@ -69,6 +69,18 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
     ],
   },
   {
+    id: "costs", title: "التكاليف الشهرية", intro: "أرقام تقريبية بالشهر — نحتاجها نعرف هامش الربح ونحدّد ميزانية تسويق واقعية. اللي ما يخصّك تخطّيه.",
+    fields: [
+      { id: "cost_rent", kind: "number", label: "إيجار المحل", unit: "ر.س", only: "salon" },
+      { id: "cost_salaries", kind: "number", label: "الرواتب والعمولات", unit: "ر.س" },
+      { id: "cost_bills", kind: "number", label: "الفواتير (كهرباء، ماء، إنترنت)", unit: "ر.س", only: "salon" },
+      { id: "cost_products", kind: "number", label: "المواد والمنتجات", unit: "ر.س" },
+      { id: "cost_transport", kind: "number", label: "المواصلات / السائق للزيارات المنزلية", unit: "ر.س", only: "home" },
+      { id: "cost_ads", kind: "number", label: "الإعلانات والتسويق", unit: "ر.س" },
+      { id: "cost_other", kind: "number", label: "تكاليف ثانية (اشتراكات، صيانة، تراخيص…)", unit: "ر.س" },
+    ],
+  },
+  {
     id: "clients", title: "العميلات والتشغيل", intro: "كيف تشتغلون اليوم مع العميلة من الحجز لين ترجع.",
     fields: [
       { id: "booking", kind: "multi", label: "كيف تحجز العميلة؟", options: ["اتصال", "واتساب", "إنستقرام", "نظام / تطبيق حجز", "تجي بدون موعد (للصالون)"] },
@@ -227,4 +239,14 @@ export function applyIntake(c: ApplyTarget, answers: Record<string, IntakeAnswer
   if (baseChanged) fields.baseline = baseline;
   if (notesChanged || baseChanged) fields.diagnosis = { ...c.diagnosis, notes, baseline: estimated };
   return { fields, applied };
+}
+
+/** إجمالي التكاليف الشهرية من قسم التكاليف (الظاهرة حسب نوع النشاط فقط) + الهامش التقريبي مقابل الدخل. */
+export function intakeCosts(answers: Record<string, IntakeAnswer>) {
+  const fields = INTAKE_SECTIONS.find((s) => s.id === "costs")?.fields ?? [];
+  const vals = fields.filter((f) => fieldVisible(f, answers)).map((f) => answers[f.id]).filter((v): v is number => typeof v === "number");
+  if (!vals.length) return null;
+  const total = vals.reduce((a, b) => a + b, 0);
+  const revenue = typeof answers.revenue === "number" && answers.revenue > 0 ? answers.revenue : null;
+  return { total, revenue, profit: revenue === null ? null : revenue - total, margin: revenue === null ? null : ((revenue - total) / revenue) * 100 };
 }
