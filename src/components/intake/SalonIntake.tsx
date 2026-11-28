@@ -3,7 +3,7 @@
 // صفحة «استبيان البيانات الأولية» العامة: المالكة تدخل كود صالونها وتعبّي بياناتها خطوة خطوة.
 // كل «التالي» يحفظ مسودة، و«إرسال» في آخر خطوة ينقل الإجابات لفريق المستشارات.
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ClipboardEdit, KeyRound, Loader2, ArrowRight, ArrowLeft, Send, CheckCircle2, Check, PencilLine } from "lucide-react";
 import {
   INTAKE_CODE_LEN, INTAKE_SECTIONS, formatIntakeCode, intakeProgress, isAnswered, normalizeIntakeCode,
@@ -30,18 +30,32 @@ export default function SalonIntake() {
   const [error, setError] = useState("");
   const [submittedBefore, setSubmittedBefore] = useState(false);
 
+  type OpenRes = { salon_name: string; answers?: Record<string, IntakeAnswer>; submitted_at: string | null };
+  const opened = (res: OpenRes, clean: string) => {
+    setSalon(res.salon_name);
+    setAnswers(res.answers ?? {});
+    setSubmittedBefore(!!res.submitted_at);
+    setCode(clean);
+    setStep(0);
+    setPhase("form");
+  };
+
+  // الرابط المرسل للعميلة فيه الكود (/intake?c=…) — تدخل مباشرة بدون ما تكتبه.
+  const [auto, setAuto] = useState(true);
+  useEffect(() => {
+    const clean = normalizeIntakeCode(new URLSearchParams(window.location.search).get("c"));
+    const done = clean.length !== INTAKE_CODE_LEN ? Promise.resolve() :
+      call({ code: clean, action: "open" }).then((res: OpenRes) => opened(res, clean)).catch((err) => setError((err as Error).message));
+    done.finally(() => setAuto(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- مرة وحدة عند فتح الرابط
+  }, []);
+
   const enter = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError("");
     try {
       const clean = normalizeIntakeCode(code);
-      const res = await call({ code: clean, action: "open" });
-      setSalon(res.salon_name);
-      setAnswers(res.answers ?? {});
-      setSubmittedBefore(!!res.submitted_at);
-      setCode(clean);
-      setStep(0);
-      setPhase("form");
+      opened(await call({ code: clean, action: "open" }), clean);
     } catch (err) { setError((err as Error).message); }
     setBusy(false);
   };
@@ -68,7 +82,11 @@ export default function SalonIntake() {
       style={{ ...THEMES.brand, colorScheme: "light", fontFamily: "var(--font-tajawal), Tajawal, system-ui, sans-serif" } as React.CSSProperties}>
       <div className="pointer-events-none fixed inset-x-0 top-0 h-80" style={{ background: "radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 70%)" }} />
 
-      {phase === "gate" && (
+      {phase === "gate" && auto && (
+        <div className="relative grid min-h-screen place-items-center text-[var(--muted)]"><Loader2 className="animate-spin" size={28} /></div>
+      )}
+
+      {phase === "gate" && !auto && (
         <div className="relative grid min-h-screen place-items-center px-4 py-10">
           <form onSubmit={enter} className={`${card} relative w-full max-w-sm p-7 text-center`}>
             <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl text-[var(--on-acc)] shadow-xl" style={accGrad}><ClipboardEdit size={28} /></span>

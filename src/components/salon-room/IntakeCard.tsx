@@ -21,12 +21,12 @@ export default function IntakeCard({ client: c, patch, copy }: {
   const prog = intakeProgress(answers);
   const code = c.intake_code;
   const generating = code === "new";
-  const link = typeof window === "undefined" ? INTAKE_PATH : `${window.location.origin}${INTAKE_PATH}`;
+  // رابط خاص بالصالون: الكود داخله، فالعميلة تفتحه وتعبّي مباشرة.
+  const link = `${typeof window === "undefined" ? "" : window.location.origin}${INTAKE_PATH}?c=${code && !generating ? code : ""}`;
   const owner = c.owner_name?.trim();
   const message =
     `${owner ? `أهلاً ${owner}` : "أهلاً"} 🌸\n` +
-    `عشان نجهّز تحليل «${c.salon_name}» قبل الاجتماع، عبّي بيانات صالونك من الرابط:\n${link}\n\n` +
-    `كود الدخول: ${code && !generating ? formatIntakeCode(code) : ""}\n` +
+    `عشان نجهّز تحليل «${c.salon_name}» قبل الاجتماع، عبّي بيانات صالونك من هذا الرابط:\n${link}\n\n` +
     `الأرقام التقريبية تكفي، وتقدرين تحفظين وترجعين تكملين بأي وقت.`;
   const phone = c.phone ? intlPhone(c.phone) : "";
 
@@ -45,10 +45,10 @@ export default function IntakeCard({ client: c, patch, copy }: {
 
       {!code ? (
         <div className="rounded-2xl bg-[var(--surface-2)] p-3 text-xs text-[var(--muted)]">
-          <p>ولّدي كود خاص لهذا الصالون وأرسليه للمالكة مع الرابط — تعبّي بياناتها (الأهداف، الأرقام، الحسابات، طريقة التشغيل) بنفسها،
+          <p>ولّدي رابط خاص لهذا الصالون وأرسليه للمالكة — تعبّي بياناتها (الأهداف، الأرقام، الحسابات، طريقة التشغيل) بنفسها،
             وتنزل إجاباتها تلقائياً في «التشخيص الأولي» بدون ما تمسح شي كتبتيه.</p>
           <button onClick={() => patch({ intake_code: "new" })} className={`${btnPrimary} mt-3 !px-4 !py-2 !text-xs`} style={accGrad}>
-            <KeyRound size={13} /> إنشاء كود للعميل
+            <KeyRound size={13} /> إنشاء رابط للعميلة
           </button>
         </div>
       ) : (
@@ -74,7 +74,7 @@ export default function IntakeCard({ client: c, patch, copy }: {
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button disabled={generating} onClick={() => copy(message, "تم نسخ الرسالة مع الرابط والكود")} className={`${btnPrimary} !px-3 !py-1.5 !text-xs`} style={accGrad}>
+            <button disabled={generating} onClick={() => copy(message, "تم نسخ الرسالة مع الرابط")} className={`${btnPrimary} !px-3 !py-1.5 !text-xs`} style={accGrad}>
               <Copy size={13} /> نسخ الرسالة
             </button>
             {phone.length >= 11 && (
@@ -83,10 +83,10 @@ export default function IntakeCard({ client: c, patch, copy }: {
                 <MessageCircle size={13} /> إرسال واتساب
               </a>
             )}
-            <button disabled={generating} onClick={() => copy(code, "تم نسخ الكود")} className={`${btnGhost} !px-3 !py-1.5 !text-xs`}><Copy size={12} /> الكود</button>
-            <button disabled={generating} onClick={() => { if (confirm("توليد كود جديد؟ الكود القديم يتوقف (الإجابات المحفوظة تبقى).")) patch({ intake_code: "new" }); }}
-              className={`${btnGhost} !px-3 !py-1.5 !text-xs`}><RefreshCw size={12} /> كود جديد</button>
-            <button disabled={generating} onClick={() => { if (confirm("إيقاف الرابط لهذا الصالون؟ ما تقدر المالكة تدخل بالكود بعدها.")) patch({ intake_code: null }); }}
+            <button disabled={generating} onClick={() => copy(link, "تم نسخ رابط العميلة")} className={`${btnGhost} !px-3 !py-1.5 !text-xs`}><Copy size={12} /> نسخ الرابط</button>
+            <button disabled={generating} onClick={() => { if (confirm("توليد رابط جديد؟ الرابط القديم يتوقف (الإجابات المحفوظة تبقى).")) patch({ intake_code: "new" }); }}
+              className={`${btnGhost} !px-3 !py-1.5 !text-xs`}><RefreshCw size={12} /> رابط جديد</button>
+            <button disabled={generating} onClick={() => { if (confirm("إيقاف الرابط لهذا الصالون؟ ما تقدر المالكة تفتحه بعدها.")) patch({ intake_code: null }); }}
               className={`${btnGhost} !px-3 !py-1.5 !text-xs`}><Ban size={12} /> إيقاف</button>
           </div>
         </>
