@@ -7,10 +7,15 @@
 
 import type { KpiKey } from "@/lib/salon-growth";
 
-export type IntakeField =
+export const BUSINESS_TYPES = ["صالون فقط", "خدمات منزلية فقط", "صالون + خدمات منزلية"] as const;
+
+/** نوع النشاط يحدّد الأسئلة: salon = لمن عندها مقر، home = لمن تقدّم خدمات منزلية، both = للي تجمع الاثنين. */
+export type IntakeAudience = "salon" | "home" | "both";
+export type IntakeField = { only?: IntakeAudience } & (
   | { id: string; kind: "text" | "textarea" | "url" | "phone"; label: string; hint?: string; placeholder?: string; note?: string; profile?: "owner_name" | "phone" | "city" }
   | { id: string; kind: "choice" | "multi"; label: string; hint?: string; options: string[]; note?: string }
-  | { id: string; kind: "number"; label: string; hint?: string; unit: string; kpi?: KpiKey; max?: number };
+  | { id: string; kind: "number"; label: string; hint?: string; unit: string; kpi?: KpiKey; max?: number }
+);
 
 export type IntakeSection = { id: string; title: string; intro: string; fields: IntakeField[] };
 
@@ -20,16 +25,21 @@ export type IntakeSection = { id: string; title: string; intro: string; fields: 
  */
 export const INTAKE_SECTIONS: IntakeSection[] = [
   {
-    id: "basics", title: "بيانات الصالون", intro: "معلومات أساسية نتعرّف فيها على صالونك.",
+    id: "basics", title: "بيانات النشاط", intro: "معلومات أساسية نتعرّف فيها على نشاطك.",
     fields: [
+      { id: "business_type", kind: "choice", label: "وش نوع نشاطك؟", options: [...BUSINESS_TYPES] },
       { id: "owner_name", kind: "text", label: "اسم المالكة / المديرة", profile: "owner_name" },
       { id: "phone", kind: "phone", label: "رقم الجوال (واتساب)", placeholder: "05xxxxxxxx", profile: "phone" },
       { id: "city", kind: "text", label: "المدينة", profile: "city" },
-      { id: "district", kind: "text", label: "الحي / الموقع" },
+      { id: "district", kind: "text", label: "حي الصالون / موقعه", only: "salon" },
+      { id: "home_areas", kind: "textarea", label: "وش الأحياء أو المدن اللي تغطونها بالخدمات المنزلية؟", only: "home" },
       { id: "years", kind: "choice", label: "كم صار للصالون مفتوح؟", options: ["أقل من سنة", "١–٣ سنوات", "٣–٥ سنوات", "أكثر من ٥ سنوات"] },
-      { id: "branches", kind: "number", label: "عدد الفروع", unit: "فرع", max: 100 },
+      { id: "branches", kind: "number", label: "عدد الفروع", unit: "فرع", max: 100, only: "salon" },
       { id: "staff", kind: "number", label: "عدد الموظفات (الخبيرات)", unit: "موظفة", max: 500 },
-      { id: "chairs", kind: "number", label: "عدد الكراسي / الغرف", unit: "كرسي", max: 500 },
+      { id: "chairs", kind: "number", label: "عدد الكراسي / الغرف", unit: "كرسي", max: 500, only: "salon" },
+      { id: "home_staff", kind: "number", label: "كم موظفة تطلع للخدمات المنزلية؟", unit: "موظفة", max: 500, only: "home" },
+      { id: "home_fee", kind: "text", label: "رسوم الزيارة المنزلية / المواصلات", placeholder: "مثال: ٥٠ ر.س داخل المدينة", only: "home" },
+      { id: "home_min", kind: "text", label: "هل فيه حد أدنى للطلب المنزلي؟", placeholder: "مثال: ٣٠٠ ر.س", only: "home" },
       { id: "hours", kind: "text", label: "أوقات الدوام", placeholder: "مثال: ١٠ص – ١٠م، الجمعة من ٤م" },
       { id: "services_top", kind: "multi", label: "أكثر الخدمات طلباً عندكم", options: ["صبغات", "قص وتصفيف", "بروتين وعناية بالشعر", "أظافر", "مكياج", "بشرة", "ليزر", "حنّاء", "عرايس", "مساج وسبا"] },
       { id: "price_level", kind: "choice", label: "مستوى الأسعار مقارنة بالسوق", options: ["اقتصادي", "متوسط", "مرتفع", "فاخر"] },
@@ -45,7 +55,7 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
     ],
   },
   {
-    id: "numbers", title: "أرقام الصالون", intro: "أرقام تقريبية تكفي — نبي نعرف نقطة البداية عشان نقيس التحسّن بعدين.",
+    id: "numbers", title: "الأرقام", intro: "أرقام تقريبية تكفي — نبي نعرف نقطة البداية عشان نقيس التحسّن بعدين.",
     fields: [
       { id: "revenue", kind: "number", label: "متوسط الدخل الشهري (آخر ٣ أشهر)", unit: "ر.س", kpi: "revenue" },
       { id: "invoices", kind: "number", label: "عدد الفواتير بالشهر تقريباً", unit: "فاتورة", kpi: "invoices" },
@@ -54,6 +64,7 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
       { id: "new_clients", kind: "number", label: "كم عميلة جديدة تجيكم بالشهر؟", unit: "عميلة", kpi: "new_clients" },
       { id: "noshow_rate", kind: "number", label: "نسبة الغياب والإلغاء تقريباً", unit: "٪", kpi: "noshow_rate", max: 100 },
       { id: "members", kind: "number", label: "عدد المشتركات في باقات أو رصيد مسبق", unit: "عضوة", kpi: "members" },
+      { id: "home_share", kind: "number", label: "كم نسبة الدخل من الخدمات المنزلية تقريباً؟", unit: "٪", max: 100, only: "both" },
       { id: "has_records", kind: "choice", label: "هل عندكم سجل للعميلات (أسماء، أرقام، آخر زيارة)؟", options: ["نعم، في نظام", "نعم، في دفتر أو إكسل", "جزئياً", "لا"] },
     ],
   },
@@ -74,7 +85,7 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
       { id: "instagram", kind: "url", label: "حساب إنستقرام", placeholder: "@salon أو رابط الحساب" },
       { id: "snapchat", kind: "url", label: "حساب سناب شات", placeholder: "اليوزر أو الرابط" },
       { id: "tiktok", kind: "url", label: "حساب تيك توك", placeholder: "اليوزر أو الرابط" },
-      { id: "google_maps", kind: "url", label: "رابط الصالون في قوقل ماب", placeholder: "https://maps.app.goo.gl/…" },
+      { id: "google_maps", kind: "url", label: "رابط الصالون في قوقل ماب", only: "salon", placeholder: "https://maps.app.goo.gl/…" },
       { id: "google_rating", kind: "number", label: "تقييم قوقل", unit: "من ٥", kpi: "google_rating", max: 5 },
       { id: "google_reviews", kind: "number", label: "عدد مراجعات قوقل", unit: "مراجعة", kpi: "google_reviews" },
       { id: "ig_followers", kind: "number", label: "عدد متابعين إنستقرام", unit: "متابع", kpi: "ig_followers" },
@@ -94,6 +105,17 @@ export const INTAKE_SECTIONS: IntakeSection[] = [
 ];
 
 export const INTAKE_FIELDS: IntakeField[] = INTAKE_SECTIONS.flatMap((s) => s.fields);
+
+/** يظهر السؤال حسب نوع النشاط (لو ما اختارت بعد نعامله كصالون). */
+export function fieldVisible(f: IntakeField, answers: Record<string, IntakeAnswer>) {
+  const t = answers.business_type;
+  const home = t === BUSINESS_TYPES[1] || t === BUSINESS_TYPES[2];
+  const salon = t !== BUSINESS_TYPES[1];
+  if (f.only === "both") return t === BUSINESS_TYPES[2];
+  if (f.only === "home") return home;
+  if (f.only === "salon") return salon;
+  return true;
+}
 
 export type IntakeAnswer = string | number | string[] | null;
 export type Intake = {
@@ -157,8 +179,9 @@ export const answerText = (v: IntakeAnswer | undefined) =>
   !isAnswered(v) ? "" : Array.isArray(v) ? v.join("، ") : String(v);
 
 export function intakeProgress(answers: Record<string, IntakeAnswer>) {
-  const done = INTAKE_FIELDS.filter((f) => isAnswered(answers[f.id])).length;
-  return { done, total: INTAKE_FIELDS.length };
+  const shown = INTAKE_FIELDS.filter((f) => fieldVisible(f, answers));
+  const done = shown.filter((f) => isAnswered(answers[f.id])).length;
+  return { done, total: shown.length };
 }
 
 type ApplyTarget = {

@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from "react";
 import { ClipboardEdit, KeyRound, Loader2, ArrowRight, ArrowLeft, Send, CheckCircle2, Check, PencilLine } from "lucide-react";
 import {
-  INTAKE_CODE_LEN, INTAKE_SECTIONS, formatIntakeCode, intakeProgress, isAnswered, normalizeIntakeCode,
+  INTAKE_CODE_LEN, INTAKE_SECTIONS, fieldVisible, formatIntakeCode, intakeProgress, isAnswered, normalizeIntakeCode,
   type IntakeAnswer, type IntakeField,
 } from "@/lib/salon-intake";
 import { THEMES, accGrad, btnGhost, btnPrimary, card, input } from "@/components/salon-room/ui";
@@ -90,8 +90,8 @@ export default function SalonIntake() {
         <div className="relative grid min-h-screen place-items-center px-4 py-10">
           <form onSubmit={enter} className={`${card} relative w-full max-w-sm p-7 text-center`}>
             <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl text-[var(--on-acc)] shadow-xl" style={accGrad}><ClipboardEdit size={28} /></span>
-            <h1 className="mt-5 text-2xl font-black text-[var(--ink)]">بيانات صالونك</h1>
-            <p className="mt-1 text-sm text-[var(--muted)]">عبّي معلومات صالونك عشان نجهّز لك التحليل والخطة التسويقية قبل الاجتماع.</p>
+            <h1 className="mt-5 text-2xl font-black text-[var(--ink)]">بيانات نشاطك</h1>
+            <p className="mt-1 text-sm text-[var(--muted)]">عبّي معلومات صالونك أو خدماتك المنزلية عشان نجهّز لك التحليل والخطة التسويقية قبل الاجتماع.</p>
             <label className="mt-6 block text-right">
               <span className="mb-1 block text-xs font-bold text-[var(--muted)]">كود الدخول (وصلك من المستشارة)</span>
               <input autoFocus value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" dir="ltr"
@@ -101,7 +101,7 @@ export default function SalonIntake() {
             <button type="submit" disabled={normalizeIntakeCode(code).length !== INTAKE_CODE_LEN || busy} className={`${btnPrimary} mt-4 w-full !py-3`} style={accGrad}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />} دخول
             </button>
-            <p className="mt-4 text-[11px] text-[var(--faint)]">بياناتك تشوفها فقط المستشارة المسؤولة عن صالونك.</p>
+            <p className="mt-4 text-[11px] text-[var(--faint)]">بياناتك تشوفها فقط المستشارة المسؤولة عنك.</p>
           </form>
         </div>
       )}
@@ -128,7 +128,7 @@ export default function SalonIntake() {
             <h2 className="text-lg font-black text-[var(--ink)]">{section.title}</h2>
             <p className="mt-1 text-sm text-[var(--muted)]">{section.intro}</p>
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {section.fields.map((f) => <FieldInput key={f.id} f={f} value={answers[f.id]} onChange={(v) => set(f.id, v)} />)}
+              {section.fields.filter((f) => fieldVisible(f, answers)).map((f) => <FieldInput key={f.id} f={f} value={answers[f.id]} onChange={(v) => set(f.id, v)} />)}
             </div>
           </section>
 
