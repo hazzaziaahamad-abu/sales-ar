@@ -9,6 +9,7 @@ import {
 } from "@/lib/daily-tasks/shared";
 import { DailyReportView } from "./daily-report";
 import { DailyTasksBar } from "./daily-tasks-bar";
+import { SALES_KPI_FIELDS, loadSalesKpiTargets, saveSalesKpiTargets, type SalesKpiTargets } from "@/lib/sales-kpi-targets";
 
 interface SettingsData {
   period: string;
@@ -83,6 +84,7 @@ export function DailySettingsCenter() {
       {tab === "reports" && <Reports data={data} date={date || data.date} onDate={(d) => { setDate(d); load(d); }} />}
       {tab === "goals" && (
         <>
+          <SalesKpiTargetsEditor />
           <div className="flex flex-wrap gap-1.5">
             {DEPARTMENTS.map((d) => (
               <button key={d} type="button" onClick={() => setDept(d)} className={`rounded-full border px-4 py-1 text-sm font-bold ${dept === d ? "border-cyan bg-cyan text-[#07090F]" : "border-border text-muted-foreground"}`}>{DEPT_LABEL[d]}</button>
@@ -383,6 +385,49 @@ function Team({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: st
           ))}
         </div>
         <button type="button" onClick={() => onSave({ settings: { workDays: days } }, "حُفظت أيام العمل")} className="w-full rounded-xl bg-cyan py-2 text-sm font-bold text-[#07090F]">حفظ</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── البند 4: أهداف مؤشرات المبيعات والتجديدات ────────────────────────────
+function SalesKpiTargetsEditor() {
+  const [t, setT] = useState<SalesKpiTargets | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { loadSalesKpiTargets().then(setT); }, []);
+  if (!t) return null;
+  const submit = async () => {
+    setSaving(true); setNote(null);
+    try { await saveSalesKpiTargets(t); setNote("تم حفظ أهداف المؤشرات — تنعكس مباشرة على حالة المؤشرات"); }
+    catch (e) { setNote(e instanceof Error ? e.message : "تعذّر الحفظ"); }
+    finally { setSaving(false); }
+  };
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <div className="mb-3">
+        <h3 className="text-sm font-extrabold">أهداف مؤشرات الأداء (KPIs)</h3>
+        <p className="text-xs text-muted-foreground">تُستخدم في «المبيعات ← مؤشرات المبيعات» و«التجديدات». عدّلها لأرقام واقعية لفريقك.</p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {SALES_KPI_FIELDS.map((f) => (
+          <label key={f.key} className="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
+            <span className="min-w-0">
+              <span className="block text-sm font-bold">{f.label}</span>
+              <span className="block text-[11px] text-muted-foreground">{f.hint}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              <input type="number" min={1} value={t[f.key]} onChange={(e) => setT({ ...t, [f.key]: Number(e.target.value) || 0 })} className={inputCls} dir="ltr" />
+              <span className="text-[11px] text-muted-foreground">{f.unit}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button type="button" onClick={submit} disabled={saving} className="rounded-lg bg-cyan px-4 py-1.5 text-sm font-bold text-[#07090F] disabled:opacity-50">
+          {saving ? "جاري الحفظ…" : "حفظ أهداف المؤشرات"}
+        </button>
+        {note && <span className="text-xs text-emerald-400">{note}</span>}
       </div>
     </div>
   );

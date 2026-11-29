@@ -28,6 +28,7 @@ import { phoneKey } from "@/lib/client-meetings";
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
 import { ClientProfilePanel } from "@/components/client-profile-panel";
 import { useAuth } from "@/lib/auth-context";
+import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
 import { rulesApply, reasonError, OTHER_REASON, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone } from "@/lib/deal-rules";
 
 import {
@@ -253,6 +254,8 @@ export default function RenewalsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  // البند 4: أهداف معدل التجديد/الإلغاء من «مركز مهام اليوم ← الأهداف»
+  const kpiTargets = useSalesKpiTargets();
   // البند 2: سبب الإلغاء إجباري للتجديدات الجديدة (و«أخرى» تتطلب نصاً)
   const [cancelError, setCancelError] = useState<string | null>(null);
   // البند 3: اسم المحل حروف + تنبيه تكرار الرقم (صفقات + تجديدات) قبل الحفظ
@@ -805,8 +808,8 @@ export default function RenewalsPage() {
   ];
 
   /* ─── KPI Statuses ─── */
-  const renewalStatus = getKpiStatus(analytics.renewalRate, 75);
-  const churnStatus = getKpiStatus(15, analytics.churnRate); // inverted
+  const renewalStatus = getKpiStatus(analytics.renewalRate, kpiTargets.renewal_rate);
+  const churnStatus = getKpiStatus(kpiTargets.churn_max, analytics.churnRate); // inverted
 
   /* ─── Handlers ─── */
   function openAddModal() {
@@ -2140,14 +2143,14 @@ export default function RenewalsPage() {
           <TargetCard
             label="معدل التجديد"
             actual={analytics.renewalRate}
-            target={75}
+            target={kpiTargets.renewal_rate}
             unit="%"
             status={renewalStatus}
           />
           <TargetCard
             label="معدل الإلغاء (Churn)"
             actual={analytics.churnRate}
-            target={15}
+            target={kpiTargets.churn_max}
             unit="%"
             status={churnStatus}
             inverted

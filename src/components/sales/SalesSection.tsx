@@ -29,7 +29,8 @@ import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { phoneKey } from "@/lib/client-meetings";
 import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
 import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
-import { getKpiStatus, KPI_STATUS_STYLES, KPI_TARGETS } from "@/lib/utils/constants";
+import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
+import { getKpiStatus, KPI_STATUS_STYLES } from "@/lib/utils/constants";
 import { StatCard } from "@/components/ui/stat-card";
 import { KPICard } from "@/components/ui/kpi-card";
 import { ColorBadge } from "@/components/ui/color-badge";
@@ -278,6 +279,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
   // نسخة للعرض فقط (لوحات المؤشرات) — لا تُستخدم للتعديل أو الحفظ
   const withVisibleAmounts = (list: Deal[]) => (moneyCutoff ? list.map((d) => ({ ...d, deal_value: dv(d) })) : list);
   const [deals, setDeals] = useState<Deal[]>([]);
+  // البند 4: أهداف المؤشرات من «مركز مهام اليوم ← الأهداف»
+  const kpiTargets = useSalesKpiTargets(orgId);
   // جوالات كل صفقات المنظمة (المكتب + الدعم) — لتنبيه «الرقم مسجل مسبقاً»
   const [allDealPhones, setAllDealPhones] = useState<DealPhoneRow[] | null>(null);
   const [dupConfirmOpen, setDupConfirmOpen] = useState(false);
@@ -3434,22 +3437,22 @@ export function SalesSection({ salesType }: SalesPageProps) {
             <KPICard
               label="متوسط دورة البيع"
               value={`${avgCycleDays} يوم`}
-              target={`${KPI_TARGETS.avg_cycle_days} يوم`}
-              status={getKpiStatus(KPI_TARGETS.avg_cycle_days, avgCycleDays)}
+              target={`${kpiTargets.avg_cycle_days} يوم`}
+              status={getKpiStatus(kpiTargets.avg_cycle_days, avgCycleDays)}
               icon={<Clock className="w-4 h-4" />}
             />
             <KPICard
               label="قيمة الأنبوب"
               value={formatMoney(pipelineValue)}
-              target={formatMoney(KPI_TARGETS.pipeline_value)}
-              status={getKpiStatus(pipelineValue, KPI_TARGETS.pipeline_value)}
+              target={formatMoney(kpiTargets.pipeline_value)}
+              status={getKpiStatus(pipelineValue, kpiTargets.pipeline_value)}
               icon={<BarChart3 className="w-4 h-4" />}
             />
             <KPICard
               label="متوسط قيمة المبيع"
               value={formatMoney(avgDealValue)}
-              target={formatMoney(KPI_TARGETS.avg_deal_value)}
-              status={getKpiStatus(avgDealValue, KPI_TARGETS.avg_deal_value)}
+              target={formatMoney(kpiTargets.avg_deal_value)}
+              status={getKpiStatus(avgDealValue, kpiTargets.avg_deal_value)}
               icon={<TrendingUp className="w-4 h-4" />}
             />
           </div>
