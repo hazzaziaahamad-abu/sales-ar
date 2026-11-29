@@ -49,7 +49,7 @@ export function valueRuleMessage(missing: string[], stage: string): string {
 export interface DataIssue {
   /** مفتاح فريد: نوع-معرّف-المشكلة */
   key: string;
-  kind: "deal_value" | "loss_reason" | "client_name";
+  kind: "deal_value" | "loss_reason" | "client_name" | "pay_date";
   entityType: "deal" | "renewal";
   id: string;
   name: string;
@@ -65,12 +65,13 @@ export const ISSUE_LABEL: Record<DataIssue["kind"], string> = {
   deal_value: "📝 صفقات متقدمة بدون قيمة/باقة",
   loss_reason: "❓ صفقات خاسرة بدون سبب",
   client_name: "🏷️ اسم العميل رقم بدل اسم المحل",
+  pay_date: "💳 مكتملة بدون تاريخ دفع (ما تنحسب في مبيعاتك)",
 };
 
 type DealLike = {
   id: string; client_name: string; stage: string; deal_value?: number | null; plan?: string | null;
   sales_type?: string | null; assigned_rep_name?: string | null; created_at?: string;
-  loss_reason?: string | null; loss_note?: string | null;
+  loss_reason?: string | null; loss_note?: string | null; close_date?: string | null;
 };
 
 export function dealHrefFor(d: { id: string; sales_type?: string | null }, supportMerged: boolean): string {
@@ -88,6 +89,15 @@ export function dealIssues(d: DealLike, supportMerged: boolean): DataIssue[] {
       key: `deal-${d.id}-value`, kind: "deal_value", entityType: "deal", id: d.id, name: d.client_name, owner: d.assigned_rep_name,
       problem: `في «${d.stage}» بدون ${missing.join(" و")}`,
       action: "افتح الصفقة واختر الباقة والقيمة المتوقعة",
+      href,
+    });
+  }
+  // البند 9: مكتملة بدون تاريخ دفع — ما تنحسب في المبيعات لين يتحدد التاريخ
+  if (d.stage === "مكتملة" && !d.close_date) {
+    out.push({
+      key: `deal-${d.id}-paydate`, kind: "pay_date", entityType: "deal", id: d.id, name: d.client_name, owner: d.assigned_rep_name,
+      problem: "مكتملة بدون تاريخ دفع",
+      action: "افتح الصفقة وحدد «تاريخ الدفع» عشان تنحسب في مبيعات الشهر",
       href,
     });
   }

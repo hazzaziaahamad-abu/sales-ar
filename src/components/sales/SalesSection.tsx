@@ -30,6 +30,7 @@ import { phoneKey } from "@/lib/client-meetings";
 import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
 import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
 import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
+import { dealPaymentDay, isCompletedWithoutPaymentDate } from "@/lib/sales-metrics";
 import { getKpiStatus, KPI_STATUS_STYLES } from "@/lib/utils/constants";
 import { StatCard } from "@/components/ui/stat-card";
 import { KPICard } from "@/components/ui/kpi-card";
@@ -684,6 +685,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [dupOnly, setDupOnly] = useState(false);
   // فلتر «📝 صفقات متقدمة بدون قيمة» (من تفاوض وما بعدها بدون باقة أو بقيمة 0)
   const [noValueOnly, setNoValueOnly] = useState(false);
+  // البند 9: فلتر «مكتملة بدون تاريخ دفع» — ما تنحسب في المبيعات لين يتصحّح التاريخ
+  const [noPayDateOnly, setNoPayDateOnly] = useState(false);
   // «جاري التعامل بدون تحديث في السجل»: صفقة مفتوحة وما كتب أحد عنها ملاحظة —
   // "never" = أبداً، أو رقم = ما فيه ملاحظة آخر N أيام
   const [noLogFilter, setNoLogFilter] = useState<"never" | 3 | 7 | null>(null);
@@ -843,12 +846,18 @@ export function SalesSection({ salesType }: SalesPageProps) {
   // فلترة صفقات «نجم الفترة + لوحة المتصدرين» — نفس أساس «ملخص الإنجازات» بالضبط:
   // على كامل صفقات الموظف (repOnlyDeals، بلا تبويب الشهر) وحسب updated_at وبنفس حدود الفترات
   const _starBounds = starPeriodBounds(starFilter, starCustomFrom, starCustomTo);
-  const starLeaderDeals = _starBounds
+  // البند 9: المكتملة تدخل الفترة بتاريخ الدفع (والمكتملة بلا تاريخ دفع ما تنحسب)، والباقي بآخر تحديث
+  const starLeaderDeals = (_starBounds
     ? repOnlyDeals.filter(d => {
+        if (d.stage === "مكتملة") {
+          if (!d.close_date) return false;
+          const p = new Date(d.close_date);
+          return p >= _starBounds[0] && p <= _starBounds[1];
+        }
         const u = new Date(d.updated_at);
         return u >= _starBounds[0] && u <= _starBounds[1];
       })
-    : repOnlyDeals;
+    : repOnlyDeals).filter((d) => !isCompletedWithoutPaymentDate(d));
   const trialFilteredDeals = trialDaysFilter !== null
     ? dateFilteredDeals.filter(d => {
         if (d.stage !== "تجريبي") return false;
@@ -875,8 +884,10 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const isDuplicateDeal = (d: Deal) => otherDealsWithPhone(d.client_phone, d.id).length > 0;
   const duplicateCount = preDupDeals.filter(isDuplicateDeal).length;
   const noValueCount = preDupDeals.filter(isAdvancedWithoutValue).length;
+  const noPayDateCount = preDupDeals.filter(isCompletedWithoutPaymentDate).length;
   const dupScopedDeals = dupOnly ? preDupDeals.filter(isDuplicateDeal) : preDupDeals;
-  const baseListDeals = noValueOnly ? dupScopedDeals.filter(isAdvancedWithoutValue) : dupScopedDeals;
+  const valueScopedDeals = noValueOnly ? dupScopedDeals.filter(isAdvancedWithoutValue) : dupScopedDeals;
+  const baseListDeals = noPayDateOnly ? valueScopedDeals.filter(isCompletedWithoutPaymentDate) : valueScopedDeals;
   const isNoLogDeal = (d: Deal) => {
     if (!noLogFilter || !lastManualNoteAt || CLOSED_STAGES.has(d.stage)) return false;
     const last = lastManualNoteAt.get(d.id);
@@ -997,7 +1008,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / DEALS_PER_PAGE));
   const paginatedDeals = filteredDeals.slice((currentPage - 1) * DEALS_PER_PAGE, currentPage * DEALS_PER_PAGE);
 
-  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noValueOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
+  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noValueOnly, noPayDateOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
 
   /* ?novalue=1 (من عدّاد «هام جداً»): نفتح القائمة على فلتر «صفقات متقدمة بدون قيمة» */
   useEffect(() => {
@@ -1083,7 +1094,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const totalDeals = repFilteredDeals.length;
   const totalValue = repFilteredDeals.reduce((s, d) => s + dv(d), 0);
   // متوسط قيمة المبيع = متوسط الصفقات المكتملة فقط (المفتوحة والخاسرة قيمتها متوقعة/صفر وتشوّه المتوسط)
-  const completedForAvg = repFilteredDeals.filter((d) => d.stage === "مكتملة");
+  // البند 9: المبيع = مكتملة ولها تاريخ دفع (المكتملة بلا تاريخ دفع ما تنحسب)
+  const completedForAvg = repFilteredDeals.filter((d) => !!dealPaymentDay(d));
+  const salesValue = completedForAvg.reduce((s, d) => s + dv(d), 0);
   const avgDealValue = completedForAvg.length > 0 ? Math.round(completedForAvg.reduce((s, d) => s + dv(d), 0) / completedForAvg.length) : 0;
 
   const stageCounts = repFilteredDeals.reduce<Record<string, { count: number; value: number }>>((acc, d) => {
@@ -1188,10 +1201,11 @@ export function SalesSection({ salesType }: SalesPageProps) {
       const rep = d.assigned_rep_name || "غير محدد";
       if (!repMap[rep]) repMap[rep] = { deals: 0, closed: 0, value: 0, cycleDays: 0, plans: {}, fullPrice: 0, discounted: 0, discountTotal: 0 };
       repMap[rep].deals++;
-      repMap[rep].value += dv(d);
       repMap[rep].cycleDays += d.cycle_days;
-      if (d.stage === "مكتملة") {
+      // البند 9: «مُغلق» و«المبيعات» = مكتملة ولها تاريخ دفع (نفس رقم المتابعة اليومية)
+      if (dealPaymentDay(d)) {
         repMap[rep].closed++;
+        repMap[rep].value += dv(d);
         const origP = getOrigPrice(d.plan);
         if (origP !== null) {
           if (d.deal_value >= origP) {
@@ -2100,8 +2114,29 @@ export function SalesSection({ salesType }: SalesPageProps) {
           </div>
           <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${dealsTableOpen ? "" : "-rotate-90"}`} />
         </button>
-        {(listDeals.length > 0 || dupOnly || noValueOnly) && (
+        {(listDeals.length > 0 || dupOnly || noValueOnly || noPayDateOnly) && (
           <div className="px-4 pb-3 space-y-1.5 text-[11px]">
+            {(noPayDateCount > 0 || noPayDateOnly) && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setNoPayDateOnly((v) => !v)}
+                  title="الصفقة المكتملة بدون تاريخ دفع ما تنحسب في المبيعات — افتحها وحدد تاريخ الدفع"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border transition-colors ${
+                    noPayDateOnly
+                      ? "bg-rose-400 text-rose-950 border-rose-500 ring-1 ring-rose-400/50"
+                      : "bg-rose-400/10 text-rose-600 dark:text-rose-400 border-rose-500/40 hover:bg-rose-400/20"
+                  }`}
+                >
+                  💳 مكتملة بدون تاريخ دفع {noPayDateCount}
+                </button>
+                {noPayDateOnly && (
+                  <button type="button" onClick={() => setNoPayDateOnly(false)} className="text-[11px] text-cyan hover:underline">
+                    ✕ عرض الكل
+                  </button>
+                )}
+              </div>
+            )}
             {(noValueCount > 0 || noValueOnly) && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
@@ -2909,12 +2944,13 @@ export function SalesSection({ salesType }: SalesPageProps) {
       {!loading && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="cc-card rounded-[14px] p-5 text-center">
-            <p className="text-2xl font-extrabold text-cyan">{formatMoney(totalValue)}</p>
-            <p className="text-xs text-muted-foreground mt-1">إجمالي قيمة المبيعات{moneyCutoff ? " (آخر 3 شهور)" : ""}</p>
+            <p className="text-2xl font-extrabold text-cyan">{formatMoney(salesValue)}</p>
+            <p className="text-xs text-muted-foreground mt-1">قيمة المبيعات (بتاريخ الدفع){moneyCutoff ? " (آخر 3 شهور)" : ""}</p>
+            <p className="text-[11px] text-muted-foreground/70 mt-0.5">كل الصفقات بالقائمة: {formatMoney(totalValue)} · {totalDeals} صفقة</p>
           </div>
           <div className="cc-card rounded-2xl p-5 text-center" style={{ borderColor: "rgba(16,185,129,0.3)" }}>
-            <p className="text-2xl font-extrabold text-cc-green">{totalDeals}</p>
-            <p className="text-xs text-muted-foreground mt-1">عدد المبيعات</p>
+            <p className="text-2xl font-extrabold text-cc-green">{completedForAvg.length}</p>
+            <p className="text-xs text-muted-foreground mt-1">عدد المبيعات (مدفوعة)</p>
           </div>
           <div className="cc-card rounded-2xl p-5 text-center" style={{ borderColor: "rgba(139,92,246,0.3)" }}>
             <p className="text-2xl font-extrabold text-cc-purple">{formatMoney(avgDealValue)}</p>
@@ -3283,7 +3319,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   <th className="py-3 px-4 text-center font-medium">بخصم</th>
                   <th className="py-3 px-4 text-right font-medium min-w-[100px]">نسبة الأصلي</th>
                   <th className="py-3 px-4 text-center font-medium">متوسط الدورة</th>
-                  <th className="py-3 px-4 text-right font-medium">إجمالي القيمة</th>
+                  <th className="py-3 px-4 text-right font-medium" title="صفقات مكتملة بتاريخ دفع داخل الفترة">المبيعات (بتاريخ الدفع)</th>
                   <th className="py-3 px-4 text-center font-medium">الترتيب</th>
                 </tr>
               </thead>

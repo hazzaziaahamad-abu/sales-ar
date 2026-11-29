@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/client";
 import { getOrgId } from "@/lib/supabase/db";
 import { saudiDateStr } from "@/lib/utils/format";
 import { HOT_STAGES } from "@/lib/team-reminders";
+// البند 9: نفس قاعدة المبيعات الموحّدة (مكتملة + تاريخ الدفع) — lib/sales-metrics
+import { dealPaymentDay } from "@/lib/sales-metrics";
 
 export type KpiKey =
   | "followups"
@@ -363,7 +365,7 @@ export async function fetchHuddleKpis(date: string, fromDay: string): Promise<Hu
       id: d.id,
       client_name: d.client_name,
       deal_value: Number(d.deal_value) || 0,
-      day: saudiDay(d.close_date),
+      day: dealPaymentDay({ stage: "مكتملة", close_date: d.close_date }) ?? saudiDay(d.close_date),
       owner,
       helpers: [...(helpersByDeal.get(d.id) ?? [])].filter((h) => h !== owner),
     };

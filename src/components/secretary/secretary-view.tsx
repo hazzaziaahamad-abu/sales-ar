@@ -1708,7 +1708,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
   const goal90 = useMemo(() => {
     const now = new Date();
     const start90 = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-    const closed = deals.filter(d => d.stage === "مكتملة" && new Date(d.close_date || d.created_at) >= start90);
+    const closed = deals.filter(d => d.stage === "مكتملة" && !!d.close_date && new Date(d.close_date) >= start90);
     const revenue = closed.reduce((s, d) => s + d.deal_value, 0);
     const renewalRev = renewals.filter(r => r.status === "مكتمل" && new Date(r.renewal_date) >= start90)
       .reduce((s, r) => s + r.plan_price, 0);
@@ -1745,7 +1745,8 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
       const useMonth = label === "month";
       const dealMatches = (d: Deal) => {
         if (d.stage !== "مكتملة") return false;
-        const key = d.close_date || d.created_at;
+        const key = d.close_date; // البند 9: المكتملة بلا تاريخ دفع ما تنحسب
+        if (!key) return false;
         return useMonth ? inMonth(key) : inDayRange(key, start, end);
       };
       // التجديد يُحسب بيوم الدفع الفعلي، لا بآخر تعديل على السجل (تعديل الملاحظات/التحصيل كان ينقله لليوم الحالي)
@@ -1853,7 +1854,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     const supportRepMap = new Map<string, { count: number; rev: number }>();
     for (const d of deals) {
       if (d.stage !== "مكتملة") continue;
-      if (!matchDate(d.close_date || d.created_at)) continue;
+      if (!d.close_date || !matchDate(d.close_date)) continue; // البند 9: بتاريخ الدفع فقط
       const name = d.assigned_rep_name?.trim() || "بلا مسؤول";
       const target = (d.sales_type === "support" && !salesMerged) ? supportRepMap : officeRepMap;
       const cur = target.get(name) || { count: 0, rev: 0 };
@@ -1945,7 +1946,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     const officeCount = deals.filter(d =>
       (salesMerged || d.sales_type === "office" || !d.sales_type) &&
       d.stage === "مكتملة" &&
-      inToday(d.close_date || d.created_at)
+      inToday(d.close_date)
     ).length;
     if (officeCount === 0) weak.push(salesMerged
       ? { key: "office", label: "المبيعات", attendees: "فريق المبيعات", reason: "لا صفقات مغلقة اليوم" }
@@ -1954,7 +1955,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     const supportCount = deals.filter(d =>
       d.sales_type === "support" &&
       d.stage === "مكتملة" &&
-      inToday(d.close_date || d.created_at)
+      inToday(d.close_date)
     ).length;
     if (!salesMerged && supportCount === 0) weak.push({ key: "support", label: "مبيعات الدعم", attendees: "فريق مبيعات الدعم", reason: "لا صفقات مغلقة اليوم" });
 
