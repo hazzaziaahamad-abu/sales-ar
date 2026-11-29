@@ -31,6 +31,8 @@ const PUBLIC_PATHS = [
   "/api/wa/webhook",
   "/api/cron/",
   "/api/render/task-card",
+  // تقرير المشرف (قراءة فقط): يتحقق داخل المسار من جلسة المدير أو توكن SUPERVISOR_READ_TOKEN — بدونهما 401
+  "/api/supervisor-summary",
 ];
 
 // أقصى مهلة لفحص الجلسة عبر Supabase. لو تأخّر Supabase (مثلاً تأخير بين
