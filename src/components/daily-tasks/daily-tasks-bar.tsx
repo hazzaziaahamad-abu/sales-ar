@@ -250,6 +250,8 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
         setCompletedKeys((cur) => [...cur, item.key]);
       } catch (e) {
         console.error(e);
+        // البند 1: صفقة جديدة بدون باقة/قيمة — نقول للموظف وش يسوي بدل ما نفشل بصمت
+        if (e instanceof Error && e.message.includes("تتطلب")) alert(e.message);
         setSavedHint({ key: item.key, outcome: "paid" });
       }
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { completionBlockReason } from "@/lib/deal-rules";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Sheet,
@@ -245,7 +246,10 @@ function DealKpiSection({ deal, employees }: { deal: Deal; employees: Employee[]
       setStages(updated);
       const allDone = KPI_STAGES.every(ks => updated.find(s => s.stage_number === ks.num && s.completed_at));
       if (allDone && deal.stage !== "مكتملة") {
-        await updateDeal(deal.id, { stage: "مكتملة", close_date: new Date().toISOString() });
+        // البند 1: الصفقة الجديدة ما تكتمل تلقائياً بدون باقة وقيمة
+        const blocked = completionBlockReason(deal);
+        if (blocked) alert(`اكتملت المراحل لكن الصفقة ما تحوّلت «مكتملة»: ${blocked}`);
+        else await updateDeal(deal.id, { stage: "مكتملة", close_date: new Date().toISOString() });
       }
     } catch { /* ignore */ }
     setSaving(false);

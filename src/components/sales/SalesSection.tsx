@@ -27,6 +27,8 @@ import { AchievementSummary } from "@/components/achievement-summary";
 import SalesKPIDashboard from "@/components/sales/SalesKPIDashboard";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { phoneKey } from "@/lib/client-meetings";
+import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues } from "@/lib/deal-rules";
+import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
 import { getKpiStatus, KPI_STATUS_STYLES, KPI_TARGETS } from "@/lib/utils/constants";
 import { StatCard } from "@/components/ui/stat-card";
 import { KPICard } from "@/components/ui/kpi-card";
@@ -307,6 +309,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [campaignError, setCampaignError] = useState(false);
+  // البند 1: رسالة «الباقة والقيمة مطلوبة» عند الحفظ في مرحلة متقدمة
+  const [valueError, setValueError] = useState<string | null>(null);
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -667,6 +671,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [targetOnly, setTargetOnly] = useState(false);
   // فلتر «مكرر»: صفقات رقمها مسجل في صفقة ثانية
   const [dupOnly, setDupOnly] = useState(false);
+  // فلتر «📝 صفقات متقدمة بدون قيمة» (من تفاوض وما بعدها بدون باقة أو بقيمة 0)
+  const [noValueOnly, setNoValueOnly] = useState(false);
   // «جاري التعامل بدون تحديث في السجل»: صفقة مفتوحة وما كتب أحد عنها ملاحظة —
   // "never" = أبداً، أو رقم = ما فيه ملاحظة آخر N أيام
   const [noLogFilter, setNoLogFilter] = useState<"never" | 3 | 7 | null>(null);
@@ -857,7 +863,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   });
   const isDuplicateDeal = (d: Deal) => otherDealsWithPhone(d.client_phone, d.id).length > 0;
   const duplicateCount = preDupDeals.filter(isDuplicateDeal).length;
-  const baseListDeals = dupOnly ? preDupDeals.filter(isDuplicateDeal) : preDupDeals;
+  const noValueCount = preDupDeals.filter(isAdvancedWithoutValue).length;
+  const dupScopedDeals = dupOnly ? preDupDeals.filter(isDuplicateDeal) : preDupDeals;
+  const baseListDeals = noValueOnly ? dupScopedDeals.filter(isAdvancedWithoutValue) : dupScopedDeals;
   const isNoLogDeal = (d: Deal) => {
     if (!noLogFilter || !lastManualNoteAt || CLOSED_STAGES.has(d.stage)) return false;
     const last = lastManualNoteAt.get(d.id);
@@ -978,7 +986,15 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / DEALS_PER_PAGE));
   const paginatedDeals = filteredDeals.slice((currentPage - 1) * DEALS_PER_PAGE, currentPage * DEALS_PER_PAGE);
 
-  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
+  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noValueOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
+
+  /* ?novalue=1 (من عدّاد «هام جداً»): نفتح القائمة على فلتر «صفقات متقدمة بدون قيمة» */
+  useEffect(() => {
+    if (searchParams.get("novalue") !== "1") return;
+    setNoValueOnly(true);
+    setTableDateFilter(null); // كل الفترات — الصفقة المتقدمة القديمة بدون قيمة تطلع بعد
+    setDealsTableOpen(true);
+  }, [searchParams]);
 
   /* Deep-link from قائمة الاستهداف: ?deal=<id> reveals & flashes the row. */
   useEffect(() => {
@@ -1055,7 +1071,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   /* ─── Computed values ─── */
   const totalDeals = repFilteredDeals.length;
   const totalValue = repFilteredDeals.reduce((s, d) => s + dv(d), 0);
-  const avgDealValue = totalDeals > 0 ? Math.round(totalValue / totalDeals) : 0;
+  // متوسط قيمة المبيع = متوسط الصفقات المكتملة فقط (المفتوحة والخاسرة قيمتها متوقعة/صفر وتشوّه المتوسط)
+  const completedForAvg = repFilteredDeals.filter((d) => d.stage === "مكتملة");
+  const avgDealValue = completedForAvg.length > 0 ? Math.round(completedForAvg.reduce((s, d) => s + dv(d), 0) / completedForAvg.length) : 0;
 
   const stageCounts = repFilteredDeals.reduce<Record<string, { count: number; value: number }>>((acc, d) => {
     if (!acc[d.stage]) acc[d.stage] = { count: 0, value: 0 };
@@ -1071,12 +1089,34 @@ export function SalesSection({ salesType }: SalesPageProps) {
 
   /* KPI calculations */
   const avgCycleDays = totalDeals > 0 ? Math.round(repFilteredDeals.reduce((s, d) => s + d.cycle_days, 0) / totalDeals) : 0;
-  const pipelineValue = repFilteredDeals.filter((d) => d.stage !== "مكتملة").reduce((s, d) => s + dv(d), 0);
+  // قيمة الأنبوب = الصفقات المفتوحة فقط (بدون المكتملة والخاسرة)
+  const pipelineValue = repFilteredDeals.filter((d) => isOpenDealStage(d.stage)).reduce((s, d) => s + dv(d), 0);
 
   /* Rep performance */
   // Build price map from packages
   const pkgPriceMap = new Map<string, number>();
   packages.forEach((p) => pkgPriceMap.set(p.name.toLowerCase().trim(), p.original_price));
+
+  /* البند 1: الباقات من صفحة الباقات (النشطة) + القائمة الثابتة القديمة + باقة الصفقة الحالية لو غير موجودة */
+  const planOptions = Array.from(new Set([
+    ...packages.filter((p) => p.is_active).map((p) => p.name.trim()),
+    ...PLANS,
+    ...(form.plan ? [form.plan] : []),
+  ].filter(Boolean)));
+  const needsValueStage = needsValue(form.stage);
+  function selectPlan(name: string) {
+    const price = pkgPriceMap.get(name.toLowerCase().trim());
+    const prevPrice = form.plan ? pkgPriceMap.get(form.plan.toLowerCase().trim()) : undefined;
+    // نقترح السعر لو القيمة فاضية أو كانت مأخوذة من الباقة السابقة — وإلا نحترم القيمة اللي كتبها الموظف
+    const autoValue = price && (!form.deal_value || form.deal_value === prevPrice) ? price : form.deal_value;
+    setForm({ ...form, plan: name, deal_value: autoValue });
+    if (valueError && missingValueFields({ stage: form.stage, plan: name, deal_value: autoValue }).length === 0) setValueError(null);
+  }
+
+  /* تنبيه «بيانات ناقصة»: الموظف يشوف صفقاته، والمدير ملخص الفريق */
+  const myDataIssues = deals
+    .filter((d) => isAdmin || (d.assigned_rep_name || "").trim() === (authUser?.name || "").trim())
+    .flatMap((d) => dealIssues(d, isSupportSalesMerged(orgId)));
   const getOrigPrice = (plan: string | undefined): number | null => {
     if (!plan) return null;
     const n = plan.toLowerCase().trim();
@@ -1284,6 +1324,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, assigned_rep_name: authUser?.name || "" });
     setCampaignError(false);
+    setValueError(null);
     setModalOpen(true);
   }
 
@@ -1308,6 +1349,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
       close_date: deal.close_date ? deal.close_date.slice(0, 10) : "",
     });
     setCampaignError(false);
+    setValueError(null);
     setModalOpen(true);
   }
 
@@ -1328,6 +1370,15 @@ export function SalesSection({ salesType }: SalesPageProps) {
       return;
     }
     setCampaignError(false);
+    // البند 1: من «تفاوض» وما بعدها الباقة والقيمة إجبارية — للصفقات الجديدة فقط (القديمة تنحفظ ويطلع لها تنبيه)
+    const editingDeal = editingId ? deals.find((d) => d.id === editingId) : undefined;
+    const missingValue = missingValueFields(form);
+    if (missingValue.length > 0 && rulesApply(editingDeal?.created_at)) {
+      setValueError(valueRuleMessage(missingValue, form.stage));
+      document.getElementById(missingValue.includes("الباقة") ? "deal-plan" : "deal_value")?.focus();
+      return;
+    }
+    setValueError(null);
     const campaignMonth = needsCampaign ? form.campaign_month : null;
     setSaving(true);
     try {
@@ -1502,6 +1553,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
       {/* ─── هام جداً للمتابعة اليومية — حالات هذا القسم فقط ─── */}
       <MyDayLink />
       <UrgentFollowupBanner salesType={salesType} />
+      {!loading && <DataIssuesNotice issues={myDataIssues} admin={isAdmin} />}
 
       {/* ─── Page Header ─── */}
       <div className="flex items-center justify-between">
@@ -1966,8 +2018,28 @@ export function SalesSection({ salesType }: SalesPageProps) {
           </div>
           <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${dealsTableOpen ? "" : "-rotate-90"}`} />
         </button>
-        {(listDeals.length > 0 || dupOnly) && (
+        {(listDeals.length > 0 || dupOnly || noValueOnly) && (
           <div className="px-4 pb-3 space-y-1.5 text-[11px]">
+            {(noValueCount > 0 || noValueOnly) && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setNoValueOnly((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border transition-colors ${
+                    noValueOnly
+                      ? "bg-amber-400 text-amber-950 border-amber-500 ring-1 ring-amber-400/50"
+                      : "bg-amber-400/10 text-amber-600 dark:text-amber-400 border-amber-500/40 hover:bg-amber-400/20"
+                  }`}
+                >
+                  📝 صفقات متقدمة بدون قيمة {noValueCount}
+                </button>
+                {noValueOnly && (
+                  <button type="button" onClick={() => setNoValueOnly(false)} className="text-[11px] text-cyan hover:underline">
+                    ✕ عرض الكل
+                  </button>
+                )}
+              </div>
+            )}
             {(duplicateCount > 0 || dupOnly) && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
@@ -3555,7 +3627,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                 )}
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="deal_value">القيمة (ر.س)</Label>
+                <Label htmlFor="deal_value">القيمة (ر.س){needsValueStage && <span className="text-red-400"> *</span>}</Label>
                 <Input
                   id="deal_value"
                   type="number"
@@ -3744,21 +3816,28 @@ export function SalesSection({ salesType }: SalesPageProps) {
               </div>
             )}
 
-            {/* Plan (dropdown) */}
+            {/* Plan (dropdown) — اختيار الباقة يقترح القيمة من سعرها في صفحة الباقات (قابلة للتعديل) */}
             <div className="grid gap-1.5">
-              <Label>الباقة</Label>
-              <Select value={form.plan} onValueChange={(val) => val && setForm({ ...form, plan: val })}>
-                <SelectTrigger className="w-full">
+              <Label htmlFor="deal-plan">الباقة{needsValueStage && <span className="text-red-400"> *</span>}</Label>
+              <Select value={form.plan} onValueChange={(val) => val && selectPlan(val)}>
+                <SelectTrigger id="deal-plan" className="w-full">
                   <SelectValue placeholder="اختر الباقة" />
                 </SelectTrigger>
                 <SelectContent>
-                  {PLANS.map((p) => (
+                  {planOptions.map((p) => (
                     <SelectItem key={p} value={p}>
-                      {p}
+                      {p}{pkgPriceMap.get(p.toLowerCase().trim()) ? ` — ${formatMoney(pkgPriceMap.get(p.toLowerCase().trim()) || 0)}` : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {needsValueStage && !valueError && missingValueFields(form).length > 0 && (
+                <p className="text-[11px] text-amber-400">
+                  {rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null)
+                    ? `مرحلة «${form.stage}» تتطلب الباقة والقيمة المتوقعة قبل الحفظ`
+                    : "صفقة قديمة: تقدر تحفظ، بس كمّل الباقة والقيمة عشان تنحسب في الأنبوب"}
+                </p>
+              )}
             </div>
 
             {/* Category (optional free text) */}
@@ -3794,6 +3873,13 @@ export function SalesSection({ salesType }: SalesPageProps) {
             </div>
 
           </div>
+
+          {valueError && (
+            <div className="flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{valueError}</span>
+            </div>
+          )}
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setModalOpen(false)}>
