@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/push";
 import { getDailyAccess, loadSettings, loadBaselines, managerIds, prospectCountToday, reviewKey, saveSetting, type DailyReview } from "@/lib/daily-tasks/server";
 import {
-  OUTCOMES, countOutcomes, departmentsOf, minutesBetween, monthWorkdays, riyadhDate, riyadhPeriod,
+  OUTCOMES, REQUIRED_PRIORITIES, cleanPriorities, countOutcomes, departmentsOf, minutesBetween, monthWorkdays, riyadhDate, riyadhPeriod,
   type DailyPlan, type DailyReport, type Department, type ExtraTask, type PlanActivity, type PlanPriority,
 } from "@/lib/daily-tasks/shared";
 
@@ -96,8 +96,13 @@ export async function POST(req: NextRequest) {
     if (!departments.length) return NextResponse.json({ error: "لست ضمن توزيع أي قسم في مركز الإعدادات" }, { status: 400 });
     const existing = await todayPlan(access.orgId, access.userId, date);
     if (existing) return NextResponse.json({ plan: existing });
+    // البند 5: ما يبدأ اليوم قبل كتابة أهم 3 أشياء
+    const priorities = cleanPriorities(body.priorities).map(({ key, title }) => ({ key, title }));
+    if (priorities.length < REQUIRED_PRIORITIES) {
+      return NextResponse.json({ error: `اكتب أهم ${REQUIRED_PRIORITIES} أشياء لليوم قبل البدء` }, { status: 400 });
+    }
     const { data, error } = await supabaseAdmin.from("rep_daily_plans")
-      .insert({ org_id: access.orgId, user_id: access.userId, user_name: access.name, plan_date: date, departments, started_at: now })
+      .insert({ org_id: access.orgId, user_id: access.userId, user_name: access.name, plan_date: date, departments, started_at: now, priorities })
       .select(PLAN_COLS).single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -115,9 +120,9 @@ export async function POST(req: NextRequest) {
   if (body.action === "update") {
     const patch: Record<string, unknown> = { updated_at: now };
     if (Array.isArray(body.priorities)) {
-      patch.priorities = (body.priorities as PlanPriority[]).slice(0, 3)
-        .filter((p) => p && typeof p.key === "string" && /^(deal|renewal):[0-9a-f-]{36}$/.test(p.key))
-        .map((p) => ({ key: p.key, title: String(p.title ?? "").slice(0, 120) }));
+      const next = cleanPriorities(body.priorities as PlanPriority[]);
+      if (next.length < REQUIRED_PRIORITIES) return NextResponse.json({ error: `الأولويات لازم تكون ${REQUIRED_PRIORITIES}` }, { status: 400 });
+      patch.priorities = next;
     }
     if (Array.isArray(body.extra_tasks)) {
       patch.extra_tasks = (body.extra_tasks as ExtraTask[]).slice(0, 30)
@@ -179,6 +184,17 @@ export async function POST(req: NextRequest) {
     const outcomes = countOutcomes(acts);
     const paidAmount = Math.max(0, Number(body.paid_amount) || 0);
     const prospect = plan.departments.includes("office") ? await prospectCountToday(access.orgId, access.name) : 0;
+    // البند 5: تأشير كل أولوية (تمت / لم تتم + سبب). لو ما أرسلها نرجع للتقييم التلقائي من الأنشطة.
+    const marks = cleanPriorities(body.priorities);
+    const evaluated = plan.priorities.map((p) => {
+      const m = marks.find((x) => x.key === p.key);
+      const done = typeof m?.done === "boolean" ? m.done : doneKeys.has(p.key);
+      return { key: p.key, title: p.title, done, ...(done ? {} : { reason: m?.reason ?? null }) };
+    });
+    const missingReason = evaluated.find((p) => !p.done && !p.reason);
+    if (marks.length && missingReason) {
+      return NextResponse.json({ error: `اكتب سبب عدم إنجاز «${missingReason.title}»` }, { status: 400 });
+    }
     const unfinished = typeof body.unfinished_reason === "string" ? body.unfinished_reason.trim().slice(0, 500) || null : null;
     const blocker = typeof body.blocker_note === "string" ? body.blocker_note.trim().slice(0, 500) || null : null;
     const report: DailyReport = {
@@ -190,8 +206,8 @@ export async function POST(req: NextRequest) {
       queue_total: Math.max(0, Number(body.queue_remaining) || 0) + doneKeys.size,
       queue_done: doneKeys.size,
       pending,
-      priorities_done: plan.priorities.filter((p) => doneKeys.has(p.key)).length,
-      priorities_total: plan.priorities.length,
+      priorities_done: evaluated.filter((p) => p.done).length,
+      priorities_total: evaluated.length,
       extras_done: plan.extra_tasks.filter((t) => t.done_at).length,
       extras_total: plan.extra_tasks.length,
       prospect_added: prospect,
@@ -205,7 +221,7 @@ export async function POST(req: NextRequest) {
       blocker_note: blocker,
     };
     const { data, error } = await supabaseAdmin.from("rep_daily_plans").update({
-      finished_at: now, unfinished_reason: unfinished, blocker_note: blocker,
+      finished_at: now, unfinished_reason: unfinished, blocker_note: blocker, priorities: evaluated,
       close_exceptions: pending, report, updated_at: now,
     }).eq("id", plan.id).select(PLAN_COLS).single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

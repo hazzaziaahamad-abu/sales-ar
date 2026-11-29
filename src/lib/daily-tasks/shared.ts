@@ -69,6 +69,18 @@ export function riyadhPeriod(d = new Date()): string {
 }
 const dow = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
 
+/** آخر يوم عمل قبل التاريخ حسب أيام العمل (السبت ← الخميس لو الجمعة إجازة). */
+export function prevWorkday(ymd: string, workDays: number[]): string {
+  const days = workDays.length ? workDays : [0, 1, 2, 3, 4, 5, 6];
+  const d = new Date(`${ymd}T00:00:00Z`);
+  for (let i = 0; i < 14; i++) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    if (days.includes(d.getUTCDay())) return d.toISOString().slice(0, 10);
+  }
+  d.setTime(new Date(`${ymd}T00:00:00Z`).getTime() - 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
 /** أيام العمل في الشهر: الكل، المنقضي (قبل اليوم)، والمتبقي (من اليوم). */
 export function monthWorkdays(workDays: number[], today = riyadhDate()) {
   const [y, m] = today.split("-").map(Number);
@@ -213,7 +225,27 @@ export interface DeptTargetRow {
 }
 
 // ─── خطة اليوم ───────────────────────────────────────────────────────────
-export interface PlanPriority { key: string; title: string }
+/**
+ * أولوية من «أهم 3 أشياء اليوم». key = deal:<id> | renewal:<id> (من الطابور) أو text:<id> (نص حر).
+ * done/reason يكتبها الموظف عند إنهاء اليوم (تمت / لم تتم + السبب).
+ */
+export interface PlanPriority { key: string; title: string; done?: boolean | null; reason?: string | null }
+export const PRIORITY_KEY_RE = /^((deal|renewal):[0-9a-f-]{36}|text:[A-Za-z0-9-]{1,40})$/;
+/** عدد الأولويات المطلوبة قبل بدء اليوم */
+export const REQUIRED_PRIORITIES = 3;
+
+/** ينظّف أولويات قادمة من العميل (المفتاح والعنوان والحالة والسبب). */
+export function cleanPriorities(raw: unknown): PlanPriority[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as PlanPriority[]).slice(0, REQUIRED_PRIORITIES)
+    .filter((p) => p && typeof p.key === "string" && PRIORITY_KEY_RE.test(p.key) && String(p.title ?? "").trim())
+    .map((p) => ({
+      key: p.key,
+      title: String(p.title).trim().slice(0, 120),
+      ...(typeof p.done === "boolean" ? { done: p.done } : {}),
+      ...(typeof p.reason === "string" && p.reason.trim() ? { reason: p.reason.trim().slice(0, 300) } : {}),
+    }));
+}
 export interface ExtraTask { id: string; text: string; done_at: string | null }
 export interface DailyPlan {
   id: string;

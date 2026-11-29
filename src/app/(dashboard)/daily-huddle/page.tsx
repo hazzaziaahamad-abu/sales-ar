@@ -1,5 +1,6 @@
 "use client";
 
+import { RULES_START } from "@/lib/deal-rules";
 import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -37,7 +38,8 @@ const KPI_TARGETS_KEY = `${KEY_PREFIX}_kpi_targets`;
 interface DailyPlanLite {
   user_name: string;
   plan_date: string;
-  priorities: { key: string; title: string }[];
+  priorities: { key: string; title: string; done?: boolean | null; reason?: string | null }[];
+  finished_at?: string | null;
 }
 /** البنود اللي أجّلها المدير من «قائمة الإجراءات»: مفتاح البند → تاريخ رجوعه (YYYY-MM-DD). */
 const SNOOZE_KEY = `${KEY_PREFIX}_action_snooze`;
@@ -180,11 +182,17 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
   /** الموظف ضمن أقسام «مهام اليوم» → أولوياته تُختار من «يومي» بدل الكتابة هنا */
   const usesDailyTasks = (member: string) => deptMembers.some((n) => memberOf(n) === member);
   /** أولويات يوم معيّن مع حالة التنفيذ التلقائية */
+  // البند 5: الموظف يأشّر كل أولوية عند إنهاء يومه (تمت/لم تتم + سبب) — هذا المرجع.
+  // الأيام من تاريخ الإطلاق وبعده: غير المؤشَّر = لم تتم. الأيام الأقدم: تقييم تلقائي من سجل المتابعة كما كان.
   const evaluatedPriorities = (member: string, day: string) => {
     const plan = planOf(member, day);
     if (!plan) return null;
+    const marked = plan.priorities.some((p) => typeof p.done === "boolean");
+    if (marked || day >= RULES_START) {
+      return plan.priorities.map((p) => ({ title: p.title, done: p.done === true, reason: p.reason ?? null }));
+    }
     const followed = new Set(kpis?.members[member]?.followedByDay[day] ?? []);
-    return plan.priorities.map((p) => ({ title: p.title, done: followed.has(p.key.split(":")[1]) }));
+    return plan.priorities.map((p) => ({ title: p.title, done: followed.has(p.key.split(":")[1]), reason: null }));
   };
 
   const load = useCallback(async () => {
@@ -554,11 +562,11 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
                     )}
                     {yAuto && (
                       <div className="space-y-1 mt-2">
-                        <div className="text-[11px] text-muted-foreground">أولويات أمس ★ — تقييم تلقائي من سجل المتابعة</div>
+                        <div className="text-[11px] text-muted-foreground">أولويات آخر يوم عمل ★ — {yesterday >= RULES_START ? "حسب تأشير الموظف عند إنهاء يومه" : "تقييم تلقائي من سجل المتابعة"}</div>
                         {yAuto.map((p, i) => (
                           <div key={i} className={`flex items-center justify-between gap-2 text-sm ${p.done ? "text-emerald-400" : "text-red-400"}`}>
-                            <span className={p.done ? "" : "line-through"}>{p.title}</span>
-                            <span className="shrink-0 text-xs">{p.done ? "✅ تابعها" : "❌ ما تابعها"}</span>
+                            <span className={p.done ? "" : "line-through"}>{p.title}{!p.done && p.reason ? <span className="text-amber-400 no-underline"> — {p.reason}</span> : null}</span>
+                            <span className="shrink-0 text-xs">{p.done ? "✅ تمت" : "❌ لم تتم"}</span>
                           </div>
                         ))}
                       </div>
@@ -692,7 +700,7 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
             </tbody>
           </table>
         </div>
-        <p className="text-[11px] text-muted-foreground mt-2">أيام تحقيق المتابعة: الأيام اللي وصل فيها الموظف لهدف المتابعات (الجمعة مستثناة). إنجازات الشهر: إغلاقات + مساعدات + تجديدات محصّلة. الالتزام: نسبة «أهم 3 أشياء» المنفّذة فعلاً.</p>
+        <p className="text-[11px] text-muted-foreground mt-2">أيام تحقيق المتابعة: الأيام اللي وصل فيها الموظف لهدف المتابعات (الجمعة مستثناة). إنجازات الشهر: إغلاقات + مساعدات + تجديدات محصّلة. الالتزام: الأولويات المنجزة ÷ المكتوبة (من تأشير الموظف عند إنهاء يومه).</p>
       </div>
     </div>
   );

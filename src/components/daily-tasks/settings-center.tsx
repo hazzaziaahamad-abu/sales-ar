@@ -14,6 +14,9 @@ import { SALES_KPI_FIELDS, loadSalesKpiTargets, saveSalesKpiTargets, type SalesK
 interface SettingsData {
   period: string;
   date: string;
+  /** اليوم وآخر يوم عمل قبله (بتوقيت الرياض) */
+  today: string;
+  lastWorkday: string;
   settings: DailySettings;
   baselines: Record<Department, DeptBaseline>;
   targets: (DeptTargetRow & { approved_by_name: string | null; approved_at: string | null })[];
@@ -108,13 +111,17 @@ function Reports({ data, date, onDate }: { data: SettingsData; date: string; onD
   }, [data.settings.members]);
   const byUser = new Map(data.plans.map((p) => [p.user_id, p]));
   const [open, setOpen] = useState<string | null>(null);
-  const today = date === data.date;
+  const today = date === data.today;
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">اضغط على اسم الموظف لترى شاشته كما يراها هو: المستحق عليه اليوم وكل ما هو مسند له، وتكتب له ملاحظة.</p>
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">اليوم
-        <input type="date" value={date} onChange={(e) => e.target.value && onDate(e.target.value)} className="rounded-lg border border-border bg-muted px-2 py-1 text-sm text-foreground" />
-      </label>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <label className="flex items-center gap-2">التاريخ
+          <input type="date" value={date} onChange={(e) => e.target.value && onDate(e.target.value)} className="rounded-lg border border-border bg-muted px-2 py-1 text-sm text-foreground" />
+        </label>
+        <button type="button" onClick={() => onDate(data.today)} className={`rounded-full border px-3 py-0.5 text-xs ${date === data.today ? "border-cyan text-cyan" : "border-border"}`}>اليوم</button>
+        <button type="button" onClick={() => onDate(data.lastWorkday)} className={`rounded-full border px-3 py-0.5 text-xs ${date === data.lastWorkday ? "border-cyan text-cyan" : "border-border"}`}>آخر يوم عمل ({data.lastWorkday})</button>
+      </div>
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[520px] text-sm">
           <thead className="bg-muted text-xs text-muted-foreground"><tr>
