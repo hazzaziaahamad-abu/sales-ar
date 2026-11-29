@@ -49,7 +49,7 @@ export function valueRuleMessage(missing: string[], stage: string): string {
 export interface DataIssue {
   /** مفتاح فريد: نوع-معرّف-المشكلة */
   key: string;
-  kind: "deal_value" | "loss_reason";
+  kind: "deal_value" | "loss_reason" | "client_name";
   entityType: "deal" | "renewal";
   id: string;
   name: string;
@@ -64,6 +64,7 @@ export interface DataIssue {
 export const ISSUE_LABEL: Record<DataIssue["kind"], string> = {
   deal_value: "📝 صفقات متقدمة بدون قيمة/باقة",
   loss_reason: "❓ صفقات خاسرة بدون سبب",
+  client_name: "🏷️ اسم العميل رقم بدل اسم المحل",
 };
 
 type DealLike = {
@@ -87,6 +88,15 @@ export function dealIssues(d: DealLike, supportMerged: boolean): DataIssue[] {
       key: `deal-${d.id}-value`, kind: "deal_value", entityType: "deal", id: d.id, name: d.client_name, owner: d.assigned_rep_name,
       problem: `في «${d.stage}» بدون ${missing.join(" و")}`,
       action: "افتح الصفقة واختر الباقة والقيمة المتوقعة",
+      href,
+    });
+  }
+  // اسم المحل رقم: للصفقات المفتوحة فقط (المغلقة القديمة ما نطالب فيها) — تنبيه بدون منع
+  if (isOpenDealStage(d.stage) && !hasNameLetters(d.client_name)) {
+    out.push({
+      key: `deal-${d.id}-name`, kind: "client_name", entityType: "deal", id: d.id, name: d.client_name, owner: d.assigned_rep_name,
+      problem: "الاسم المسجّل رقم",
+      action: "افتح الصفقة واكتب اسم المحل بالحروف",
       href,
     });
   }
@@ -147,4 +157,25 @@ export function reasonLabel(reason: string | null | undefined, createdAt?: strin
   const r = (reason ?? "").trim();
   if (r) return r;
   return rulesApply(createdAt) ? NO_REASON : NO_REASON_LEGACY;
+}
+
+// ─── البند 3: اسم المحل + توحيد الجوال ─────────────────────────────────────
+/** الاسم لازم يحتوي حرفاً واحداً على الأقل (عربي/إنجليزي) — الأرقام والرموز وحدها مرفوضة */
+export const hasNameLetters = (name?: string | null) => /\p{L}/u.test(name ?? "");
+
+export const NAME_RULE_MESSAGE = "اكتب اسم المحل بالحروف — الأرقام وحدها ما تنقبل (رقم الجوال له خانة خاصة). لو ما تعرف الاسم اكتب وصفاً مثل «كافيه - حي النرجس».";
+
+/**
+ * يوحّد صيغة الجوال السعودي إلى 05XXXXXXXX (يشيل +966 / 00966 / 966 / المسافات والشرطات).
+ * أي رقم غير سعودي جوال يرجع بأرقامه فقط بدون تغيير الصيغة.
+ */
+export function normalizePhone(raw?: string | null): string {
+  const s = (raw ?? "").trim();
+  if (!s) return "";
+  let d = s.replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("966")) d = d.slice(3);
+  if (d.startsWith("5") && d.length === 9) return "0" + d;
+  if (d.startsWith("05") && d.length === 10) return d;
+  return s.replace(/[\s-]/g, "");
 }

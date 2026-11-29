@@ -56,6 +56,7 @@ import {
   Sun,
   BellRing,
   AtSign,
+  FileSearch,
   Presentation,
   Flower2,
   PenTool,
@@ -79,6 +80,8 @@ export const NAV_ITEMS = [
   { label: "مركز مهام اليوم", href: "/daily-tasks", slug: "daily-tasks", icon: ClipboardList, color: "cyan", group: "عام", dailyManager: true },
   // للمدير فقط — بدل بانر المنشنات أعلى الصفحة
   { label: "منشناتي", href: "/mentions", slug: "mentions", icon: AtSign, color: "amber", group: "عام", managerOnly: true },
+  // البند 3: مراجعة السجلات القديمة اللي اسمها رقم (قائمة فقط)
+  { label: "مراجعة البيانات", href: "/data-review", slug: "data-review", icon: FileSearch, color: "amber", group: "عام", managerOnly: true },
   { label: "نظرة عامة", href: "/dashboard", slug: "dashboard", icon: LayoutDashboard, color: "cyan", group: "عام" },
   { label: "غرفة العمليات", href: "/operations", slug: "operations", icon: BrainCircuit, color: "violet", group: "عام" },
   // مخفية — استُبدلت بـ«بوصلة اليوم» في السكرتير التنفيذي (نظام موجّه للنتائج)

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Deal, Marketer, Package, Employee, EmployeeTask } from "@/types";
 import { triggerSaleCelebration } from "@/components/layout/sale-celebration";
-import { fetchDeals, createDeal, updateDeal, deleteDeal, fetchMarketers, createFollowUpNote, fetchRecentFollowUpNotes, fetchPackages, fetchQuoteCommitments, addQuoteCommitment, removeQuoteCommitment, fetchEmployees, fetchEmployeeTasks, createEmployeeTask, createDealKpiStages, upsertDailyGoal, fetchDailyGoals, pingPresence, fetchPresence, fetchTargetedDealIds, fetchDealLastManualNoteAt, fetchDealIdsWithCallMentions, addDealToTargeting, removeDealFromTargeting, fetchDealPhones, type DealPhoneRow } from "@/lib/supabase/db";
+import { fetchDeals, createDeal, updateDeal, deleteDeal, fetchMarketers, createFollowUpNote, fetchRecentFollowUpNotes, fetchPackages, fetchQuoteCommitments, addQuoteCommitment, removeQuoteCommitment, fetchEmployees, fetchEmployeeTasks, createEmployeeTask, createDealKpiStages, upsertDailyGoal, fetchDailyGoals, pingPresence, fetchPresence, fetchTargetedDealIds, fetchDealLastManualNoteAt, fetchDealIdsWithCallMentions, addDealToTargeting, removeDealFromTargeting, fetchDealPhones, fetchRenewalPhones, type DealPhoneRow, type RenewalPhoneRow } from "@/lib/supabase/db";
 import { checkDealsForFollowUp, buildFollowUpTask, type FollowUpAction } from "@/lib/auto-followup";
 import { StarEmployeeCard, Leaderboard } from "@/components/star-employee";
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
@@ -27,7 +27,7 @@ import { AchievementSummary } from "@/components/achievement-summary";
 import SalesKPIDashboard from "@/components/sales/SalesKPIDashboard";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { phoneKey } from "@/lib/client-meetings";
-import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
+import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
 import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
 import { getKpiStatus, KPI_STATUS_STYLES, KPI_TARGETS } from "@/lib/utils/constants";
 import { StatCard } from "@/components/ui/stat-card";
@@ -281,6 +281,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   // جوالات كل صفقات المنظمة (المكتب + الدعم) — لتنبيه «الرقم مسجل مسبقاً»
   const [allDealPhones, setAllDealPhones] = useState<DealPhoneRow[] | null>(null);
   const [dupConfirmOpen, setDupConfirmOpen] = useState(false);
+  // البند 3: جوالات التجديدات (البحث عن التكرار يشمل التجديدات) + خطأ اسم المحل
+  const [allRenewalPhones, setAllRenewalPhones] = useState<RenewalPhoneRow[] | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [packages, setPackages] = useState<Package[]>([]);
   const [marketers, setMarketers] = useState<Marketer[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -1323,13 +1326,25 @@ export function SalesSection({ salesType }: SalesPageProps) {
     fetchDealPhones()
       .then((rows) => { if (!cancelled) setAllDealPhones(rows); })
       .catch(() => {});
+    fetchRenewalPhones()
+      .then((rows) => { if (!cancelled) setAllRenewalPhones(rows); })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [modalOpen]);
+
+  /** تجديدات مسجلة بنفس الجوال (التجديد المنشأ تلقائياً من هذه الصفقة نفسها ما يُحسب تكراراً عند التعديل) */
+  const renewalPhoneDuplicates = useMemo(() => {
+    const key = phoneKey(form.client_phone);
+    if (!key) return [];
+    if (editingId && phoneKey(deals.find((d) => d.id === editingId)?.client_phone) === key) return [];
+    return (allRenewalPhones ?? []).filter((r) => phoneKey(r.customer_phone) === key);
+  }, [allRenewalPhones, form.client_phone, editingId, deals]);
 
   const phoneDuplicates = useMemo(
     () => otherDealsWithPhone(form.client_phone, editingId),
     [otherDealsWithPhone, form.client_phone, editingId],
   );
+  const totalPhoneDuplicates = phoneDuplicates.length + renewalPhoneDuplicates.length;
 
   /** رابط فتح الصفقة في قسمها (المكتب/الدعم) */
   const dealHref = useCallback((d: DealPhoneRow) => {
@@ -1399,9 +1414,16 @@ export function SalesSection({ salesType }: SalesPageProps) {
 
   async function handleSave(skipDupCheck = false) {
     if (!form.client_name.trim()) return;
+    // البند 3: اسم المحل لازم يكون حروف (مو رقم جوال) — للسجلات الجديدة فقط
+    if (!hasNameLetters(form.client_name) && rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null)) {
+      setNameError(NAME_RULE_MESSAGE);
+      document.getElementById("client_name")?.focus();
+      return;
+    }
+    setNameError(null);
     // الرقم مسجل مسبقاً: نطلب تأكيد قبل الإضافة (أو قبل تغيير الرقم عند التعديل)
     const phoneChanged = !editingId || phoneKey(deals.find((d) => d.id === editingId)?.client_phone) !== phoneKey(form.client_phone);
-    if (!skipDupCheck && phoneChanged && phoneDuplicates.length > 0) {
+    if (!skipDupCheck && phoneChanged && totalPhoneDuplicates > 0) {
       setDupConfirmOpen(true);
       return;
     }
@@ -3666,9 +3688,15 @@ export function SalesSection({ salesType }: SalesPageProps) {
               <Input
                 id="client_name"
                 value={form.client_name}
-                onChange={(e) => setForm({ ...form, client_name: e.target.value })}
-                placeholder="أدخل اسم العميل"
+                onChange={(e) => { setForm({ ...form, client_name: e.target.value }); if (nameError) setNameError(null); }}
+                placeholder="اسم المحل (حروف — مو رقم الجوال)"
+                className={nameError ? "border-red-500" : ""}
               />
+              {nameError ? (
+                <p className="text-[11px] text-red-400">{nameError}</p>
+              ) : form.client_name.trim() && !hasNameLetters(form.client_name) ? (
+                <p className="text-[11px] text-amber-400">الاسم أرقام فقط — اكتب اسم المحل عشان يسهل البحث عنه</p>
+              ) : null}
             </div>
 
             {/* Phone + Value row */}
@@ -3679,10 +3707,27 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   id="client_phone"
                   value={form.client_phone}
                   onChange={(e) => setForm({ ...form, client_phone: e.target.value })}
+                  onBlur={(e) => { const p = normalizePhone(e.target.value); if (p !== form.client_phone) setForm((f) => ({ ...f, client_phone: p })); }}
                   placeholder="05xxxxxxxx"
                   dir="ltr"
-                  className={`text-right ${phoneDuplicates.length > 0 ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
+                  className={`text-right ${totalPhoneDuplicates > 0 ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
                 />
+                {renewalPhoneDuplicates.length > 0 && (
+                  <div className="rounded-md border border-sky-500/40 bg-sky-500/10 p-2 text-xs text-sky-700 dark:text-sky-300">
+                    <div className="flex items-center gap-1.5 font-bold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      الرقم موجود في التجديدات ({renewalPhoneDuplicates.length}) — عميل حالي
+                    </div>
+                    <ul className="mt-1 space-y-0.5">
+                      {renewalPhoneDuplicates.slice(0, 3).map((r) => (
+                        <li key={r.id} className="truncate">
+                          • <Link href={`/renewals?profile=${encodeURIComponent(r.customer_phone || r.customer_name)}`} className="font-mono font-bold underline hover:text-primary">{r.client_code || "عرض التجديد"}</Link>
+                          {" "}{r.customer_name} — {r.status}{r.assigned_rep ? ` · ${r.assigned_rep}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {phoneDuplicates.length > 0 && (
                   <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
                     <div className="flex items-center gap-1.5 font-bold">
@@ -4048,7 +4093,10 @@ export function SalesSection({ salesType }: SalesPageProps) {
               الرقم مضاف مسبقاً
             </DialogTitle>
             <DialogDescription>
-              الرقم <span dir="ltr" className="font-mono">{formatPhone(form.client_phone)}</span> مسجل مسبقاً في {phoneDuplicates.length} صفقة. هل ترغب في {editingId ? "حفظه" : "إضافته"}؟
+              الرقم <span dir="ltr" className="font-mono">{formatPhone(form.client_phone)}</span> مسجل مسبقاً
+              {phoneDuplicates.length > 0 ? ` في ${phoneDuplicates.length} صفقة` : ""}
+              {renewalPhoneDuplicates.length > 0 ? `${phoneDuplicates.length > 0 ? " و" : " في "}${renewalPhoneDuplicates.length} تجديد` : ""}
+              . راجع السجل ومسؤوله قبل ما {editingId ? "تحفظ" : "تضيف"} — هل تبي تكمل؟
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-1 text-sm max-h-48 overflow-y-auto">
@@ -4067,6 +4115,17 @@ export function SalesSection({ salesType }: SalesPageProps) {
               </li>
             ))}
           </ul>
+          {renewalPhoneDuplicates.length > 0 && (
+            <ul className="space-y-1 text-sm max-h-32 overflow-y-auto">
+              {renewalPhoneDuplicates.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-1.5 rounded border border-sky-500/30 px-2 py-1">
+                  <span className="font-mono font-bold text-sky-400">{r.client_code || "تجديد"}</span>
+                  <span>{r.customer_name}</span>
+                  <span className="text-xs text-muted-foreground">التجديدات · {r.status}{r.assigned_rep ? ` · ${r.assigned_rep}` : ""}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDupConfirmOpen(false)}>
               إلغاء

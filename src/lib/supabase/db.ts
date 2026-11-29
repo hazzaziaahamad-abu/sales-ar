@@ -545,6 +545,29 @@ export async function fetchDeals(salesType?: "office" | "support"): Promise<Deal
   return rows.map((d) => ({ ...d, cycle_days: computeCycleDays(d as { created_at?: string; close_date?: string }) })) as Deal[];
 }
 
+/** خفيف: جوالات كل تجديدات المنظمة — لفحص «الرقم مسجل مسبقاً» (البند 3). */
+export type RenewalPhoneRow = Pick<Renewal, "id" | "customer_name" | "customer_phone" | "client_code" | "status" | "assigned_rep" | "renewal_date">;
+export async function fetchRenewalPhones(): Promise<RenewalPhoneRow[]> {
+  const supabase = createClient();
+  const PAGE = 1000;
+  const rows: RenewalPhoneRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("renewals")
+      .select("id, customer_name, customer_phone, client_code, status, assigned_rep, renewal_date")
+      .eq("org_id", getOrgId())
+      .not("customer_phone", "is", null)
+      .neq("customer_phone", "")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as RenewalPhoneRow[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows;
+}
+
 /** خفيف: جوالات كل صفقات المنظمة (مكتب + دعم) — لفحص «الرقم مسجل مسبقاً» عند إضافة صفقة. */
 export type DealPhoneRow = Pick<Deal, "id" | "client_name" | "client_phone" | "client_code" | "stage" | "sales_type" | "assigned_rep_name" | "deal_date">;
 

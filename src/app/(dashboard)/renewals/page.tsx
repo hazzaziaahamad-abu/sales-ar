@@ -19,11 +19,16 @@ import {
   fetchEmployees,
   insertManyRenewals,
   saveUploadRecord,
+  fetchDealPhones,
+  fetchRenewalPhones,
+  type DealPhoneRow,
+  type RenewalPhoneRow,
 } from "@/lib/supabase/db";
+import { phoneKey } from "@/lib/client-meetings";
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
 import { ClientProfilePanel } from "@/components/client-profile-panel";
 import { useAuth } from "@/lib/auth-context";
-import { rulesApply, reasonError, OTHER_REASON } from "@/lib/deal-rules";
+import { rulesApply, reasonError, OTHER_REASON, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone } from "@/lib/deal-rules";
 
 import {
   RENEWAL_STATUSES,
@@ -250,6 +255,10 @@ export default function RenewalsPage() {
   const [saving, setSaving] = useState(false);
   // البند 2: سبب الإلغاء إجباري للتجديدات الجديدة (و«أخرى» تتطلب نصاً)
   const [cancelError, setCancelError] = useState<string | null>(null);
+  // البند 3: اسم المحل حروف + تنبيه تكرار الرقم (صفقات + تجديدات) قبل الحفظ
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [phoneRows, setPhoneRows] = useState<{ deals: DealPhoneRow[]; renewals: RenewalPhoneRow[] } | null>(null);
+  const [dupAck, setDupAck] = useState(false);
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -826,8 +835,41 @@ export default function RenewalsPage() {
     setModalOpen(true);
   }
 
+  /** السجلات الأخرى بنفس الجوال — صفقات (المكتب/الدعم) وتجديدات */
+  const phoneDupes = useMemo(() => {
+    const key = phoneKey(form.customer_phone);
+    if (!key || !phoneRows) return { deals: [] as DealPhoneRow[], renewals: [] as RenewalPhoneRow[] };
+    const self = editingId ? renewals.find((r) => r.id === editingId) : undefined;
+    if (self && phoneKey(self.customer_phone) === key) return { deals: [], renewals: [] };
+    return {
+      deals: phoneRows.deals.filter((d) => phoneKey(d.client_phone) === key),
+      renewals: phoneRows.renewals.filter((r) => phoneKey(r.customer_phone) === key && r.id !== editingId),
+    };
+  }, [form.customer_phone, phoneRows, editingId, renewals]);
+  const phoneDupCount = phoneDupes.deals.length + phoneDupes.renewals.length;
+  useEffect(() => {
+    if (!modalOpen) return;
+    let alive = true;
+    Promise.all([fetchDealPhones(), fetchRenewalPhones()])
+      .then(([deals, rens]) => { if (alive) setPhoneRows({ deals, renewals: rens }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [modalOpen]);
+  useEffect(() => { setDupAck(false); }, [form.customer_phone]);
+
   async function handleSave() {
     if (!form.customer_name.trim() || !form.plan_name.trim() || !form.renewal_date) return;
+    const editingRenewalForName = editingId ? renewals.find((r) => r.id === editingId) : undefined;
+    if (!hasNameLetters(form.customer_name) && rulesApply(editingRenewalForName?.created_at)) {
+      setNameError(NAME_RULE_MESSAGE);
+      return;
+    }
+    setNameError(null);
+    // الرقم مسجل مسبقاً: أول ضغطة تعرض السجلات ومسؤوليها، والثانية تأكيد صريح
+    if (phoneDupCount > 0 && !dupAck) {
+      setDupAck(true);
+      return;
+    }
     if (form.status === "ملغي بسبب") {
       const editingRenewal = editingId ? renewals.find((r) => r.id === editingId) : undefined;
       const err = reasonError(form.cancel_reason, form.cancel_note);
@@ -2450,9 +2492,11 @@ export default function RenewalsPage() {
               <Input
                 id="customer_name"
                 value={form.customer_name}
-                onChange={(e) => setForm({ ...form, customer_name: e.target.value })}
-                placeholder="أدخل اسم العميل"
+                onChange={(e) => { setForm({ ...form, customer_name: e.target.value }); if (nameError) setNameError(null); }}
+                placeholder="اسم المحل (حروف — مو رقم الجوال)"
+                className={nameError ? "border-red-500" : ""}
               />
+              {nameError && <p className="text-[11px] text-red-400">{nameError}</p>}
             </div>
 
             {/* Phone + Plan name */}
@@ -2463,10 +2507,25 @@ export default function RenewalsPage() {
                   id="customer_phone"
                   value={form.customer_phone}
                   onChange={(e) => setForm({ ...form, customer_phone: e.target.value })}
+                  onBlur={(e) => { const p = normalizePhone(e.target.value); if (p !== form.customer_phone) setForm((f) => ({ ...f, customer_phone: p })); }}
                   placeholder="05xxxxxxxx"
                   dir="ltr"
-                  className="text-right"
+                  className={`text-right ${phoneDupCount > 0 ? "border-amber-500" : ""}`}
                 />
+                {phoneDupCount > 0 && (
+                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+                    <p className="font-bold">هذا الرقم مسجل مسبقاً ({phoneDupCount})</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {phoneDupes.renewals.slice(0, 3).map((r) => (
+                        <li key={r.id} className="truncate">• تجديد {r.client_code || ""} {r.customer_name} — {r.status}{r.assigned_rep ? ` · ${r.assigned_rep}` : ""}</li>
+                      ))}
+                      {phoneDupes.deals.slice(0, 3).map((d) => (
+                        <li key={d.id} className="truncate">• صفقة {d.client_code || ""} {d.client_name} — {d.stage}{d.assigned_rep_name ? ` · ${d.assigned_rep_name}` : ""}</li>
+                      ))}
+                    </ul>
+                    {dupAck && <p className="mt-1 font-bold">اضغط «حفظ رغم التكرار» للتأكيد، أو عدّل السجل الموجود بدل إضافة جديد.</p>}
+                  </div>
+                )}
               </div>
               <div className="grid gap-1.5">
                 <Label>اسم الخطة</Label>
@@ -2624,7 +2683,7 @@ export default function RenewalsPage() {
               إلغاء
             </Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? "جاري الحفظ..." : editingId ? "حفظ التعديلات" : "إضافة التجديد"}
+              {saving ? "جاري الحفظ..." : phoneDupCount > 0 && dupAck ? "حفظ رغم التكرار" : editingId ? "حفظ التعديلات" : "إضافة التجديد"}
             </Button>
           </DialogFooter>
         </DialogContent>
