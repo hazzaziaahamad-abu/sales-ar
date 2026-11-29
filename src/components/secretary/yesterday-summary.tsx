@@ -1,5 +1,7 @@
 "use client";
 
+import { effectiveWorkDays, prevWorkday } from "@/lib/daily-tasks/shared";
+import { getEditableContent } from "@/lib/supabase/db";
 import { useEffect, useMemo, useState } from "react";
 import {
   History, ChevronRight, ChevronLeft, Loader2, Sparkles, Copy, Share2,
@@ -63,8 +65,15 @@ export function YesterdaySummary({ deals, renewals, tickets, employees }: {
   tickets: Ticket[];
   employees: Employee[];
 }) {
-  const yesterday = useMemo(() => saudiDateStr(new Date(Date.now() - DAY_MS)), []);
-  const [day, setDay] = useState(yesterday);
+  // البند 7: «أمس» = آخر يوم عمل حسب أيام عمل المنشأة (السبت يعرض الخميس لو الجمعة إجازة)
+  const [workDays, setWorkDays] = useState<number[] | null>(null);
+  useEffect(() => {
+    getEditableContent<number[]>("daily_work_days").then((w) => setWorkDays(Array.isArray(w) ? w : [])).catch(() => setWorkDays([]));
+  }, []);
+  const yesterday = useMemo(() => prevWorkday(saudiDateStr(), effectiveWorkDays(workDays)), [workDays]);
+  const [day, setDay] = useState(() => prevWorkday(saudiDateStr(), effectiveWorkDays(null)));
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { if (!touched) setDay(yesterday); }, [yesterday, touched]);
   const [data, setData] = useState<{ logs: ActivityLog[]; logins: UserLoginLog[]; notes: Note[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -156,7 +165,8 @@ export function YesterdaySummary({ deals, renewals, tickets, employees }: {
   }, [data, deals, renewals, tickets, employees, day]);
 
   const isYesterday = day === yesterday;
-  const title = isYesterday ? "ملخص أمس" : `ملخص ${dayLabel(day)}`;
+  const isCalendarYesterday = day === saudiDateStr(new Date(Date.now() - DAY_MS));
+  const title = isYesterday && isCalendarYesterday ? "ملخص أمس" : isYesterday ? `ملخص آخر يوم عمل (${dayLabel(day)})` : `ملخص ${dayLabel(day)}`;
 
   function buildText(): string {
     const s = summary;
@@ -258,13 +268,13 @@ export function YesterdaySummary({ deals, renewals, tickets, employees }: {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <button onClick={() => setDay(d => shiftDay(d, -1))} title="اليوم السابق" className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.04] border border-white/[0.08] text-muted-foreground hover:text-foreground">
+          <button onClick={() => { setTouched(true); setDay(d => shiftDay(d, -1)); }} title="اليوم السابق" className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.04] border border-white/[0.08] text-muted-foreground hover:text-foreground">
             <ChevronRight className="w-4 h-4" />
           </button>
           {!isYesterday && (
-            <button onClick={() => setDay(yesterday)} className="text-[11px] px-2 py-1 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 hover:bg-indigo-500/20">أمس</button>
+            <button onClick={() => { setTouched(false); setDay(yesterday); }} className="text-[11px] px-2 py-1 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 hover:bg-indigo-500/20">آخر يوم عمل</button>
           )}
-          <button onClick={() => setDay(d => shiftDay(d, 1))} disabled={day >= yesterday} title="اليوم التالي" className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.04] border border-white/[0.08] text-muted-foreground hover:text-foreground disabled:opacity-30">
+          <button onClick={() => { setTouched(true); setDay(d => shiftDay(d, 1)); }} disabled={day >= saudiDateStr(new Date(Date.now() - DAY_MS))} title="اليوم التالي" className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.04] border border-white/[0.08] text-muted-foreground hover:text-foreground disabled:opacity-30">
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="w-px h-5 bg-white/[0.08] mx-1" />

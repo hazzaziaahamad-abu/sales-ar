@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createMiddlewareClient } from "@/lib/supabase/middleware";
+import { hasReadOnlyClaim } from "@/lib/supervisor-role";
 
 // These paths are called server-to-server and carry their own auth, so they
 // must bypass the Supabase-session gate:
@@ -31,11 +32,15 @@ const PUBLIC_PATHS = [
   "/api/wa/webhook",
   "/api/cron/",
   "/api/render/task-card",
+  // تقرير المشرف (قراءة فقط): يتحقق داخل المسار من جلسة المدير أو توكن SUPERVISOR_READ_TOKEN — بدونهما 401
+  "/api/supervisor-summary",
 ];
 
 // أقصى مهلة لفحص الجلسة عبر Supabase. لو تأخّر Supabase (مثلاً تأخير بين
 // منطقتين) نرجع بدون تعليق الـmiddleware كي لا يسقط الموقع بخطأ 504.
 const AUTH_TIMEOUT_MS = 3000;
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 async function getUserWithTimeout(
   supabase: ReturnType<typeof createMiddlewareClient>["supabase"]
@@ -77,7 +82,12 @@ export async function middleware(request: NextRequest) {
   // /login. لذلك يجب ألّا يحوّل الـmiddleware هنا — فحصٌ بطيء أو فاشل على الحافة
   // كان يقذف المستخدم المسجَّل إلى /login فتنشأ حلقة /dashboard ⇄ /login،
   // كما أن انتظار Supabase كان يُسقط الموقع بخطأ 504.
-  await getUserWithTimeout(supabase);
+  const user = await getUserWithTimeout(supabase);
+
+  // البند 12: حساب «مشرف — قراءة فقط» ما يقدر يكتب عبر أي مسار API (خادم بصلاحية service role)
+  if (user && pathname.startsWith("/api/") && WRITE_METHODS.has(request.method) && hasReadOnlyClaim(user.app_metadata)) {
+    return NextResponse.json({ error: "حساب قراءة فقط — التعديل غير مسموح" }, { status: 403 });
+  }
   return response;
 }
 

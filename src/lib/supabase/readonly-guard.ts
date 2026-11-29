@@ -15,7 +15,7 @@ export function isDbReadOnly(): boolean {
 
 /** رسالة الخطأ المُعادة عند محاولة الكتابة في وضع العرض فقط. */
 export const READ_ONLY_ERROR = {
-  message: "وضع العرض فقط — التعديلات معطّلة أثناء الدخول كموظف.",
+  message: "وضع العرض فقط — التعديلات معطّلة (دخول كموظف أو حساب مشرف قراءة فقط).",
   code: "READ_ONLY",
   details: "",
   hint: "",

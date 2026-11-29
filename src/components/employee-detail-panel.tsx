@@ -130,7 +130,8 @@ export function EmployeeDetailPanel({ employee, open, onClose }: Props) {
     const cutoff = periodCutoff(period);
     const inPeriod = (dateStr?: string) => cutoff === 0 || (dateStr ? new Date(dateStr).getTime() >= cutoff : false);
 
-    const deals = data.deals.filter((d) => inPeriod(d.close_date || d.created_at));
+    // البند 9: المكتملة تنحسب بتاريخ الدفع فقط (بدونه ما تنحسب)، والباقي بتاريخ الإضافة
+    const deals = data.deals.filter((d) => (d.stage === "مكتملة" ? !!d.close_date && inPeriod(d.close_date) : inPeriod(d.created_at)));
     const tickets = data.tickets.filter((t) => inPeriod(t.created_at));
     const renewals = data.renewals.filter((r) => inPeriod(r.payment_date || r.created_at));
 

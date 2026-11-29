@@ -19,10 +19,18 @@ import {
   fetchEmployees,
   insertManyRenewals,
   saveUploadRecord,
+  fetchDealPhones,
+  fetchRenewalPhones,
+  fetchRenewalIdsWithNotes,
+  type DealPhoneRow,
+  type RenewalPhoneRow,
 } from "@/lib/supabase/db";
+import { phoneKey } from "@/lib/client-meetings";
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
 import { ClientProfilePanel } from "@/components/client-profile-panel";
 import { useAuth } from "@/lib/auth-context";
+import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
+import { rulesApply, reasonError, OTHER_REASON, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone } from "@/lib/deal-rules";
 
 import {
   RENEWAL_STATUSES,
@@ -134,6 +142,7 @@ const EMPTY_FORM = {
   payment_date: "",
   status: "مجدول",
   cancel_reason: "",
+  cancel_note: "",
   assigned_rep: "",
   notes: "",
 };
@@ -246,6 +255,14 @@ export default function RenewalsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  // البند 4: أهداف معدل التجديد/الإلغاء من «مركز مهام اليوم ← الأهداف»
+  const kpiTargets = useSalesKpiTargets();
+  // البند 2: سبب الإلغاء إجباري للتجديدات الجديدة (و«أخرى» تتطلب نصاً)
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  // البند 3: اسم المحل حروف + تنبيه تكرار الرقم (صفقات + تجديدات) قبل الحفظ
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [phoneRows, setPhoneRows] = useState<{ deals: DealPhoneRow[]; renewals: RenewalPhoneRow[] } | null>(null);
+  const [dupAck, setDupAck] = useState(false);
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -615,7 +632,7 @@ export default function RenewalsPage() {
   }, [renewals, analyticsBase, rv]);
 
   /* ─── Achievement Summary (filtered by period) ─── */
-  const achievementSummary = useMemo(() => {
+  const summaryBounds = useMemo(() => {
     const now = new Date();
     let startDate: Date;
     let endDate = new Date(now);
@@ -647,6 +664,22 @@ export default function RenewalsPage() {
       if (customRange.to) endDate = new Date(customRange.to + "T23:59:59");
     }
 
+    return { startDate, endDate };
+  }, [summaryPeriod, customRange]);
+
+  // البند 8: «تم التواصل» = أي ملاحظة في سجل المتابعة على تجديد خلال الفترة (مو الحالة الحالية)
+  const [contactedRenewalIds, setContactedRenewalIds] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const { startDate, endDate } = summaryBounds;
+    fetchRenewalIdsWithNotes(startDate.toISOString(), endDate.toISOString())
+      .then((ids) => { if (alive) setContactedRenewalIds(ids); })
+      .catch(() => { if (alive) setContactedRenewalIds(null); });
+    return () => { alive = false; };
+  }, [summaryBounds, renewals.length]);
+
+  const achievementSummary = useMemo(() => {
+    const { startDate, endDate } = summaryBounds;
     // Filter renewals by period:
     // - Completed: use payment_date (actual payment) or updated_at as fallback
     // - Contacted (جاري المتابعة / انتظار الدفع): use updated_at (when team contacted)
@@ -666,7 +699,11 @@ export default function RenewalsPage() {
 
     const completed = periodRenewals.filter(r => r.status === "مكتمل");
     const cancelled = periodRenewals.filter(r => r.status === "ملغي بسبب");
-    const contacted = periodRenewals.filter(r => r.status === "جاري المتابعة" || r.status === "انتظار الدفع");
+    // تواصل = له ملاحظة في سجل المتابعة خلال الفترة (أي تجديد، حتى لو موعده خارج الفترة).
+    // لين تتحمّل الملاحظات نرجع للطريقة القديمة (حالة «جاري المتابعة/انتظار الدفع»).
+    const contacted = contactedRenewalIds
+      ? renewals.filter(r => contactedRenewalIds.has(r.id))
+      : periodRenewals.filter(r => r.status === "جاري المتابعة" || r.status === "انتظار الدفع");
     const completedRevenue = completed.reduce((s, r) => s + rv(r), 0);
     const lostRevenue = cancelled.reduce((s, r) => s + rv(r), 0);
     const avgDealValue = completed.length > 0 ? Math.round(completedRevenue / completed.length) : 0;
@@ -724,7 +761,7 @@ export default function RenewalsPage() {
       contactedIds: new Set(contacted.map(r => r.id)),
       allPeriodIds: new Set(periodRenewals.map(r => r.id)),
     };
-  }, [renewals, summaryPeriod, customRange, rv]);
+  }, [renewals, summaryBounds, contactedRenewalIds, rv]);
 
   // Apply summary filter if active (overrides base filter to show matching renewals)
   const filteredRenewals_summary = summaryFilter
@@ -792,18 +829,20 @@ export default function RenewalsPage() {
   ];
 
   /* ─── KPI Statuses ─── */
-  const renewalStatus = getKpiStatus(analytics.renewalRate, 75);
-  const churnStatus = getKpiStatus(15, analytics.churnRate); // inverted
+  const renewalStatus = getKpiStatus(analytics.renewalRate, kpiTargets.renewal_rate);
+  const churnStatus = getKpiStatus(kpiTargets.churn_max, analytics.churnRate); // inverted
 
   /* ─── Handlers ─── */
   function openAddModal() {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, assigned_rep: authUser?.name || "" });
+    setCancelError(null);
     setModalOpen(true);
   }
 
   function openEditModal(renewal: Renewal) {
     setEditingId(renewal.id);
+    setCancelError(null);
     setForm({
       customer_name: renewal.customer_name,
       customer_phone: renewal.customer_phone || "",
@@ -813,14 +852,57 @@ export default function RenewalsPage() {
       payment_date: renewal.payment_date ? renewal.payment_date.slice(0, 10) : "",
       status: renewal.status,
       cancel_reason: renewal.cancel_reason || "",
+      cancel_note: renewal.cancel_note || "",
       assigned_rep: renewal.assigned_rep || "",
       notes: renewal.notes || "",
     });
     setModalOpen(true);
   }
 
+  /** السجلات الأخرى بنفس الجوال — صفقات (المكتب/الدعم) وتجديدات */
+  const phoneDupes = useMemo(() => {
+    const key = phoneKey(form.customer_phone);
+    if (!key || !phoneRows) return { deals: [] as DealPhoneRow[], renewals: [] as RenewalPhoneRow[] };
+    const self = editingId ? renewals.find((r) => r.id === editingId) : undefined;
+    if (self && phoneKey(self.customer_phone) === key) return { deals: [], renewals: [] };
+    return {
+      deals: phoneRows.deals.filter((d) => phoneKey(d.client_phone) === key),
+      renewals: phoneRows.renewals.filter((r) => phoneKey(r.customer_phone) === key && r.id !== editingId),
+    };
+  }, [form.customer_phone, phoneRows, editingId, renewals]);
+  const phoneDupCount = phoneDupes.deals.length + phoneDupes.renewals.length;
+  useEffect(() => {
+    if (!modalOpen) return;
+    let alive = true;
+    Promise.all([fetchDealPhones(), fetchRenewalPhones()])
+      .then(([deals, rens]) => { if (alive) setPhoneRows({ deals, renewals: rens }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [modalOpen]);
+  useEffect(() => { setDupAck(false); }, [form.customer_phone]);
+
   async function handleSave() {
     if (!form.customer_name.trim() || !form.plan_name.trim() || !form.renewal_date) return;
+    const editingRenewalForName = editingId ? renewals.find((r) => r.id === editingId) : undefined;
+    if (!hasNameLetters(form.customer_name) && rulesApply(editingRenewalForName?.created_at)) {
+      setNameError(NAME_RULE_MESSAGE);
+      return;
+    }
+    setNameError(null);
+    // الرقم مسجل مسبقاً: أول ضغطة تعرض السجلات ومسؤوليها، والثانية تأكيد صريح
+    if (phoneDupCount > 0 && !dupAck) {
+      setDupAck(true);
+      return;
+    }
+    if (form.status === "ملغي بسبب") {
+      const editingRenewal = editingId ? renewals.find((r) => r.id === editingId) : undefined;
+      const err = reasonError(form.cancel_reason, form.cancel_note);
+      if (err && rulesApply(editingRenewal?.created_at)) {
+        setCancelError(err.replace("الخسارة", "الإلغاء"));
+        return;
+      }
+    }
+    setCancelError(null);
     setSaving(true);
     try {
       const isCompleting = form.status === "مكتمل";
@@ -833,6 +915,10 @@ export default function RenewalsPage() {
         payment_date: form.payment_date ? dateToTimestamp(form.payment_date) : (isCompleting ? saudiTimestamp() : null),
         status: form.status,
         cancel_reason: form.status === "ملغي بسبب" ? form.cancel_reason || undefined : undefined,
+        // cancel_note يُرسل فقط مع «أخرى» (أو لمسح نص قديم)
+        ...(form.status === "ملغي بسبب" && form.cancel_reason === OTHER_REASON
+          ? { cancel_note: form.cancel_note.trim() || null }
+          : editingId && renewals.find((r) => r.id === editingId)?.cancel_note ? { cancel_note: null } : {}),
         assigned_rep: form.assigned_rep || undefined,
         notes: form.notes || undefined,
       };
@@ -2078,14 +2164,14 @@ export default function RenewalsPage() {
           <TargetCard
             label="معدل التجديد"
             actual={analytics.renewalRate}
-            target={75}
+            target={kpiTargets.renewal_rate}
             unit="%"
             status={renewalStatus}
           />
           <TargetCard
             label="معدل الإلغاء (Churn)"
             actual={analytics.churnRate}
-            target={15}
+            target={kpiTargets.churn_max}
             unit="%"
             status={churnStatus}
             inverted
@@ -2430,9 +2516,11 @@ export default function RenewalsPage() {
               <Input
                 id="customer_name"
                 value={form.customer_name}
-                onChange={(e) => setForm({ ...form, customer_name: e.target.value })}
-                placeholder="أدخل اسم العميل"
+                onChange={(e) => { setForm({ ...form, customer_name: e.target.value }); if (nameError) setNameError(null); }}
+                placeholder="اسم المحل (حروف — مو رقم الجوال)"
+                className={nameError ? "border-red-500" : ""}
               />
+              {nameError && <p className="text-[11px] text-red-400">{nameError}</p>}
             </div>
 
             {/* Phone + Plan name */}
@@ -2443,10 +2531,25 @@ export default function RenewalsPage() {
                   id="customer_phone"
                   value={form.customer_phone}
                   onChange={(e) => setForm({ ...form, customer_phone: e.target.value })}
+                  onBlur={(e) => { const p = normalizePhone(e.target.value); if (p !== form.customer_phone) setForm((f) => ({ ...f, customer_phone: p })); }}
                   placeholder="05xxxxxxxx"
                   dir="ltr"
-                  className="text-right"
+                  className={`text-right ${phoneDupCount > 0 ? "border-amber-500" : ""}`}
                 />
+                {phoneDupCount > 0 && (
+                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+                    <p className="font-bold">هذا الرقم مسجل مسبقاً ({phoneDupCount})</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {phoneDupes.renewals.slice(0, 3).map((r) => (
+                        <li key={r.id} className="truncate">• تجديد {r.client_code || ""} {r.customer_name} — {r.status}{r.assigned_rep ? ` · ${r.assigned_rep}` : ""}</li>
+                      ))}
+                      {phoneDupes.deals.slice(0, 3).map((d) => (
+                        <li key={d.id} className="truncate">• صفقة {d.client_code || ""} {d.client_name} — {d.stage}{d.assigned_rep_name ? ` · ${d.assigned_rep_name}` : ""}</li>
+                      ))}
+                    </ul>
+                    {dupAck && <p className="mt-1 font-bold">اضغط «حفظ رغم التكرار» للتأكيد، أو عدّل السجل الموجود بدل إضافة جديد.</p>}
+                  </div>
+                )}
               </div>
               <div className="grid gap-1.5">
                 <Label>اسم الخطة</Label>
@@ -2558,10 +2661,10 @@ export default function RenewalsPage() {
             {/* Cancel reason - only when status is ملغي */}
             {form.status === "ملغي بسبب" && (
               <div className="grid gap-1.5">
-                <Label>سبب الإلغاء</Label>
+                <Label>سبب الإلغاء{rulesApply(editingId ? renewals.find((r) => r.id === editingId)?.created_at : null) && <span className="text-red-400"> *</span>}</Label>
                 <Select
                   value={form.cancel_reason}
-                  onValueChange={(val) => val && setForm({ ...form, cancel_reason: val })}
+                  onValueChange={(val) => { if (val) { setForm({ ...form, cancel_reason: val }); setCancelError(null); } }}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="اختر سبب الإلغاء" />
@@ -2574,6 +2677,15 @@ export default function RenewalsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {form.cancel_reason === OTHER_REASON && (
+                  <Textarea
+                    value={form.cancel_note}
+                    onChange={(e) => { setForm({ ...form, cancel_note: e.target.value }); setCancelError(null); }}
+                    placeholder="اكتب سبب الإلغاء بالتفصيل (إجباري مع «أخرى»)"
+                    rows={2}
+                  />
+                )}
+                {cancelError && <p className="text-xs text-red-400">{cancelError}</p>}
               </div>
             )}
 
@@ -2595,7 +2707,7 @@ export default function RenewalsPage() {
               إلغاء
             </Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? "جاري الحفظ..." : editingId ? "حفظ التعديلات" : "إضافة التجديد"}
+              {saving ? "جاري الحفظ..." : phoneDupCount > 0 && dupAck ? "حفظ رغم التكرار" : editingId ? "حفظ التعديلات" : "إضافة التجديد"}
             </Button>
           </DialogFooter>
         </DialogContent>

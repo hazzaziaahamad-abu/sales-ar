@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { createFollowUpNote, createRenewal, fetchRenewals, getOrgId, updateDeal, updateRenewal } from "@/lib/supabase/db";
 import { triggerSaleCelebration } from "@/components/layout/sale-celebration";
 import { dateToLocal, saudiTimestamp } from "@/lib/utils/format";
+import { completionBlockReason } from "@/lib/deal-rules";
 import type { Deal, Renewal } from "@/types";
 
 /** Auto-create a renewal one year out from a completed deal, with dedup. */
@@ -64,6 +65,9 @@ export async function completeDeal(dealId: string, author: string): Promise<bool
   if (error) throw error;
   const old = data as Deal | null;
   if (!old || old.stage === "مكتملة") return false;
+  // البند 1: الصفقة الجديدة ما تكتمل بدون باقة وقيمة — الرسالة تقول للموظف وش يسوي
+  const blocked = completionBlockReason(old);
+  if (blocked) throw new Error(blocked);
   await updateDeal(dealId, { stage: "مكتملة", close_date: saudiTimestamp() });
   createFollowUpNote("deal", dealId, `📝 تحديث تلقائي:\nالمرحلة: ${old.stage} ← مكتملة`, author).catch(console.error);
   const salesType = old.sales_type === "office" ? "office" : "support";
