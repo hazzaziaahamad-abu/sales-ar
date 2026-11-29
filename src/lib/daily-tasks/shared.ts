@@ -1,4 +1,5 @@
 // «مهام اليوم» — منطق مشترك (عميل + خادم). لا يستورد أي عميل Supabase.
+import { parseShiftConfig, type ShiftConfig } from "@/lib/shifts";
 
 export type Department = "office" | "support" | "renewals";
 export const DEPARTMENTS: Department[] = ["office", "support", "renewals"];
@@ -15,6 +16,8 @@ export interface DailySettings {
   speed: { fast: number; normal: number; slow: number };
   activity: Record<Department, ActivityTargets>;
   members: DeptMembers;
+  /** البند 6: أوقات الشفت لكل موظف + حدود «تأخير/فجوة حرجة» */
+  shifts: ShiftConfig;
 }
 
 export const DEFAULT_SETTINGS: DailySettings = {
@@ -27,6 +30,7 @@ export const DEFAULT_SETTINGS: DailySettings = {
     renewals: { prospect: 0, meetings: 0 },
   },
   members: {},
+  shifts: parseShiftConfig(null),
 };
 
 /** مفاتيح sales_guide_settings */
@@ -36,6 +40,7 @@ export const SETTING_KEYS = {
   speed: "deal_speed_thresholds",
   activity: "daily_activity_targets",
   members: "dept_members",
+  shifts: "employee_shifts",
 } as const;
 
 export function parseSettings(rows: { setting_key: string; setting_value: unknown }[]): DailySettings {
@@ -51,6 +56,7 @@ export function parseSettings(rows: { setting_key: string; setting_value: unknow
   if (act && typeof act === "object") for (const d of DEPARTMENTS) if (act[d]) s.activity[d] = { ...s.activity[d], ...act[d] };
   const mem = get(SETTING_KEYS.members);
   if (mem && typeof mem === "object") s.members = mem as DeptMembers;
+  s.shifts = parseShiftConfig(get(SETTING_KEYS.shifts), s.workDays);
   return s;
 }
 

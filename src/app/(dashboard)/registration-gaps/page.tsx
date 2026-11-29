@@ -10,13 +10,10 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import type { Deal, Ticket, Employee, Renewal } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
-import { saudiHour, saudiNow, saudiDateStr } from "@/lib/utils/format";
-
-// ─── Thresholds (minutes) ───────────────────────────────────────────────────
-const THRESHOLDS = {
-  support: { warn: 30, bad: 120 }, // دعم
-  sales: { warn: 60, bad: 180 }, // مبيعات / تجديدات
-} as const;
+import { saudiNow, saudiDateStr } from "@/lib/utils/format";
+import { createClient } from "@/lib/supabase/client";
+import { getEditableContent, getOrgId } from "@/lib/supabase/db";
+import { DEFAULT_SHIFT_CONFIG, SHIFTS_SETTING_KEY, inShiftHours, parseShiftConfig, shiftFor, shiftLabel, shiftWindow, type ShiftConfig } from "@/lib/shifts";
 
 // ─── Shift config ──────────────────────────────────────────────────────────
 const SUPPORT_ROLES = ["دعم", "دعم فني", "support"];
@@ -29,7 +26,6 @@ const INACTIVE_RENEWAL_STATUSES = ["مكتمل", "ملغي بسبب"];
 
 const DAY_NAMES_AR = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 
-const getSaudiHour = saudiHour;
 const getSaudiDate = saudiNow;
 
 type DeptType = "support" | "support_sales" | "office_sales" | "renewals";
@@ -42,56 +38,17 @@ function getDepartment(role: string | undefined): DeptType {
   return "office_sales";
 }
 
-function isInShift(dept: DeptType, shiftType: "morning" | "evening" | undefined, now: Date): boolean {
-  if (dept === "renewals") return true;
-
-  const hour = getSaudiHour(now);
-
-  if (dept === "support" || dept === "support_sales") {
-    if (shiftType === "evening") {
-      return hour >= 17 || hour < 1;
-    }
-    return hour >= 9 && hour < 17;
-  }
-
-  return hour >= 9 && hour < 17;
-}
-
-function getShiftStartToday(dept: DeptType, shiftType: "morning" | "evening" | undefined): Date {
-  const now = new Date();
-  const saudiHour = getSaudiHour(now);
-
-  if (dept === "renewals") {
-    // بداية اليوم بتوقيت السعودية = UTC midnight - 3h = أمس 21:00 UTC
-    const start = new Date(now);
-    start.setUTCHours(0 - 3, 0, 0, 0); // 21:00 UTC = 00:00 Saudi
-    if (start.getTime() > now.getTime()) start.setUTCDate(start.getUTCDate() - 1);
-    return start;
-  }
-
-  if ((dept === "support" || dept === "support_sales") && shiftType === "evening") {
-    // مسائي: 17:00 سعودي = 14:00 UTC
-    const start = new Date(now);
-    start.setUTCHours(17 - 3, 0, 0, 0); // 14:00 UTC
-    if (saudiHour < 1) {
-      // بعد منتصف الليل — الشفت بدأ أمس
-      start.setUTCDate(start.getUTCDate() - 1);
-    }
-    return start;
-  }
-
-  // صباحي أو مكتب: 9:00 سعودي = 6:00 UTC
-  const start = new Date(now);
-  start.setUTCHours(9 - 3, 0, 0, 0);
-  if (start.getTime() > now.getTime()) start.setUTCDate(start.getUTCDate() - 1);
-  return start;
-}
-
-function getShiftLabel(dept: DeptType, shiftType: "morning" | "evening" | undefined): string {
+/** تسمية القسم */
+function getShiftLabel(dept: DeptType): string {
   if (dept === "renewals") return "تجديدات";
-  if (dept === "support") return shiftType === "evening" ? "دعم — مسائي" : "دعم — صباحي";
-  if (dept === "support_sales") return shiftType === "evening" ? "مبيعات الدعم — مسائي" : "مبيعات الدعم — صباحي";
+  if (dept === "support") return "دعم";
+  if (dept === "support_sales") return "مبيعات الدعم";
   return "مبيعات المكتب";
+}
+
+/** بداية يوم الرياض الحالي */
+function startOfSaudiDay(): Date {
+  return new Date(new Date(`${saudiDateStr()}T00:00:00Z`).getTime() - 3 * 3600000);
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -141,21 +98,6 @@ function todayDateAr(): string {
 
 type GapStatus = "ok" | "warn" | "bad";
 
-// ─── Employee shift mapping ────────────────────────────────────────────────
-// الموظفين وشفتاتهم — إذا الموظف مو في القائمة، يتحدد من دوره
-const EMPLOYEE_SHIFTS: Record<string, "morning" | "evening"> = {
-  "روان": "morning",
-  "علي": "evening",
-};
-
-function getEmployeeShift(name: string): "morning" | "evening" | undefined {
-  const trimmed = name.trim();
-  for (const [key, shift] of Object.entries(EMPLOYEE_SHIFTS)) {
-    if (trimmed.includes(key)) return shift;
-  }
-  return "morning"; // الافتراضي صباحي
-}
-
 interface EmployeeGap {
   name: string;
   role: string;
@@ -183,104 +125,74 @@ interface TimelineItem {
 }
 
 // ─── Gap calculation ────────────────────────────────────────────────────────
+// البند 6: الشفت من إعداد «الفريق وأيام العمل» لكل موظف، و«التسجيل» = أي إضافة سجل
+// أو ملاحظة في سجل المتابعة (الموظف اللي يتابع عملاءه بدون إضافة جديد كان يطلع «ملتزم» دائماً أو «فجوة» ظلماً).
+
+/** ملاحظة متابعة خفيفة (الكاتب والوقت) */
+interface NoteLite { author_name: string; created_at: string }
+
+/** كل لحظات تسجيل الموظف (إنشاء صفقة/تذكرة/تجديد + ملاحظاته) */
+function registrationTimes(name: string, deals: Deal[], tickets: Ticket[], renewals: Renewal[], notes: NoteLite[]): string[] {
+  const n = name.trim();
+  return [
+    ...deals.filter((d) => d.assigned_rep_name?.trim() === n || d.added_by_name?.trim() === n).map((d) => d.created_at),
+    ...tickets.filter((t) => t.assigned_agent_name?.trim() === n).map((t) => t.created_at),
+    ...renewals.filter((r) => r.assigned_rep?.trim() === n).map((r) => r.created_at),
+    ...notes.filter((x) => x.author_name?.trim() === n).map((x) => x.created_at),
+  ].filter(Boolean);
+}
 
 function computeEmployeeGaps(
   employees: Employee[],
   deals: Deal[],
   tickets: Ticket[],
-  renewals: Renewal[]
+  renewals: Renewal[],
+  notes: NoteLite[],
+  cfg: ShiftConfig
 ): EmployeeGap[] {
   const nowDate = new Date();
   const now = nowDate.getTime();
+  const threshold = { warn: cfg.warnMin, bad: cfg.badMin };
 
   return employees
     .filter((e) => e.status === "نشط" || e.status === "active")
     .map((emp) => {
       const department = getDepartment(emp.role);
-      const shiftType = getEmployeeShift(emp.name);
-      const onShift = isInShift(department, shiftType, nowDate);
-      const usesSupportThreshold = department === "support" || department === "support_sales";
-      const threshold = usesSupportThreshold ? THRESHOLDS.support : THRESHOLDS.sales;
-      const deptLabel = getShiftLabel(department, shiftType);
+      const shift = shiftFor(emp.name, cfg);
+      const win = shiftWindow(shift, nowDate);
+      const onShift = win.onShift;
+      const deptLabel = `${getShiftLabel(department)} · ${shiftLabel(shift)}`;
+      const shiftStartMs = win.start?.getTime() ?? now;
 
-      // Shift start time — only count items within current shift
-      const shiftStart = getShiftStartToday(department, shiftType);
-      const shiftStartMs = shiftStart.getTime();
+      const empDeals = deals.filter((d) => d.assigned_rep_name?.trim() === emp.name.trim());
+      const empTickets = tickets.filter((t) => t.assigned_agent_name?.trim() === emp.name.trim());
+      const empRenewals = renewals.filter((r) => r.assigned_rep?.trim() === emp.name.trim());
 
-      // Find items belonging to this employee
-      const empDeals = deals.filter(
-        (d) => d.assigned_rep_name?.trim() === emp.name.trim()
-      );
-      const empTickets = tickets.filter(
-        (t) => t.assigned_agent_name?.trim() === emp.name.trim()
-      );
-      const empRenewals = renewals.filter(
-        (r) => r.assigned_rep?.trim() === emp.name.trim()
-      );
+      // آخر تسجيل داخل الشفت الحالي (أو شفت اليوم المنتهي)
+      const times = registrationTimes(emp.name, deals, tickets, renewals, notes);
+      const inShift = win.start ? times.filter((d) => new Date(d).getTime() >= shiftStartMs && (!win.end || new Date(d).getTime() <= win.end.getTime())) : [];
+      const lastRegistration = inShift.length ? inShift.sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] : null;
 
-      // Last registration = most recent created_at WITHIN current shift
-      const allDates = [
-        ...empDeals.map((d) => d.created_at),
-        ...empTickets.map((t) => t.created_at),
-        ...empRenewals.map((r) => r.created_at),
-      ].filter((d) => d && new Date(d).getTime() >= shiftStartMs);
+      // الفجوة: من آخر تسجيل (أو من بداية الشفت لو ما سجّل) — داخل الشفت فقط
+      const gapMinutes = onShift
+        ? (now - (lastRegistration ? new Date(lastRegistration).getTime() : shiftStartMs)) / 60_000
+        : lastRegistration ? (now - new Date(lastRegistration).getTime()) / 60_000 : 0;
 
-      const lastRegistration =
-        allDates.length > 0
-          ? allDates.sort(
-              (a, b) => new Date(b).getTime() - new Date(a).getTime()
-            )[0]
-          : null;
-
-      // Gap = time since last registration, but capped to shift duration
-      const gapMinutes = lastRegistration
-        ? (now - new Date(lastRegistration).getTime()) / 60_000
-        : onShift
-          ? (now - shiftStartMs) / 60_000
-          : 0;
-
-      // Status — only flag if on shift
       let status: GapStatus = "ok";
       if (onShift) {
         if (gapMinutes >= threshold.bad) status = "bad";
         else if (gapMinutes >= threshold.warn) status = "warn";
       }
 
-      // Pending = active items whose updated_at is older than warn threshold (within shift)
+      // معلّق = عنصر نشط أُضيف في الشفت وما تحدّث من أكثر من حد التأخير
       const warnMs = threshold.warn * 60_000;
-      const pendingDeals = empDeals.filter(
-        (d) =>
-          !INACTIVE_DEAL_STAGES.includes(d.stage) &&
-          new Date(d.created_at).getTime() >= shiftStartMs &&
-          now - new Date(d.updated_at).getTime() > warnMs
-      ).length;
-      const pendingTickets = empTickets.filter(
-        (t) =>
-          ACTIVE_TICKET_STATUSES.includes(t.status) &&
-          new Date(t.created_at).getTime() >= shiftStartMs &&
-          now - new Date(t.updated_at).getTime() > warnMs
-      ).length;
-      const pendingRenewals = empRenewals.filter(
-        (r) =>
-          !INACTIVE_RENEWAL_STATUSES.includes(r.status) &&
-          new Date(r.created_at).getTime() >= shiftStartMs &&
-          now - new Date(r.updated_at).getTime() > warnMs
-      ).length;
+      const pendingDeals = empDeals.filter((d) => !INACTIVE_DEAL_STAGES.includes(d.stage) && new Date(d.created_at).getTime() >= shiftStartMs && now - new Date(d.updated_at).getTime() > warnMs).length;
+      const pendingTickets = empTickets.filter((t) => ACTIVE_TICKET_STATUSES.includes(t.status) && new Date(t.created_at).getTime() >= shiftStartMs && now - new Date(t.updated_at).getTime() > warnMs).length;
+      const pendingRenewals = empRenewals.filter((r) => !INACTIVE_RENEWAL_STATUSES.includes(r.status) && new Date(r.created_at).getTime() >= shiftStartMs && now - new Date(r.updated_at).getTime() > warnMs).length;
 
-      // عدد التسجيلات خارج الشفت اليوم (نقطة إضافية)
-      const todayStartMs = getShiftStartToday("renewals", undefined).getTime(); // بداية اليوم سعودي
-      const allTodayDates = [
-        ...empDeals.filter((d) => new Date(d.created_at).getTime() >= todayStartMs).map((d) => d.created_at),
-        ...empTickets.filter((t) => new Date(t.created_at).getTime() >= todayStartMs).map((t) => t.created_at),
-        ...empRenewals.filter((r) => new Date(r.created_at).getTime() >= todayStartMs).map((r) => r.created_at),
-      ];
-      const extraShiftCount = department === "renewals" ? 0 : allTodayDates.filter((dateStr) => {
-        const h = getSaudiHour(new Date(dateStr));
-        if ((department === "support" || department === "support_sales") && shiftType === "evening") {
-          return !(h >= 17 || h < 1); // خارج المسائي
-        }
-        return !(h >= 9 && h < 17); // خارج الصباحي
-      }).length;
+      // تسجيلات اليوم خارج ساعات الشفت (نقطة إضافية)
+      const todayStartMs = startOfSaudiDay().getTime();
+      const extraShiftCount = times.filter((d) => new Date(d).getTime() >= todayStartMs && !inShiftHours(shift, new Date(d))).length;
 
       return {
         name: emp.name,
@@ -299,11 +211,9 @@ function computeEmployeeGaps(
       };
     })
     .sort((a, b) => {
-      // الموظفين في شفتهم أولاً
       if (a.onShift !== b.onShift) return a.onShift ? -1 : 1;
       const order: Record<GapStatus, number> = { bad: 0, warn: 1, ok: 2 };
-      if (order[a.status] !== order[b.status])
-        return order[a.status] - order[b.status];
+      if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
       return b.gapMinutes - a.gapMinutes;
     });
 }
@@ -356,20 +266,30 @@ export default function RegistrationGapsPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [renewals, setRenewals] = useState<Renewal[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [notes, setNotes] = useState<NoteLite[]>([]);
+  const [shiftCfg, setShiftCfg] = useState<ShiftConfig>(DEFAULT_SHIFT_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
-    const [d, t, r, e] = await Promise.allSettled([
+    // ملاحظات سجل المتابعة من أمس (يغطي الشفت المسائي العابر لمنتصف الليل) — تنحسب «تسجيل»
+    const since = new Date(startOfSaudiDay().getTime() - 86400000).toISOString();
+    const [d, t, r, e, n, c, w] = await Promise.allSettled([
       fetchDeals(),
       fetchTickets(),
       fetchRenewals(),
       fetchEmployees(),
+      createClient().from("follow_up_notes").select("author_name, created_at").eq("org_id", getOrgId()).gte("created_at", since).limit(5000),
+      getEditableContent<unknown>(SHIFTS_SETTING_KEY),
+      getEditableContent<number[]>("daily_work_days"),
     ]);
     if (d.status === "fulfilled") setDeals(d.value);
     if (t.status === "fulfilled") setTickets(t.value);
     if (r.status === "fulfilled") setRenewals(r.value);
     if (e.status === "fulfilled") setEmployees(e.value);
+    if (n.status === "fulfilled") setNotes((n.value.data ?? []) as NoteLite[]);
+    const workDays = w.status === "fulfilled" && Array.isArray(w.value) ? w.value : undefined;
+    setShiftCfg(parseShiftConfig(c.status === "fulfilled" ? c.value : null, workDays));
     setIsLoading(false);
   }, []);
 
@@ -394,6 +314,8 @@ export default function RegistrationGapsPage() {
         deals={deals}
         tickets={tickets}
         renewals={renewals}
+        notes={notes}
+        cfg={shiftCfg}
       />
     );
   }
@@ -405,6 +327,8 @@ export default function RegistrationGapsPage() {
       deals={deals}
       tickets={tickets}
       renewals={renewals}
+      notes={notes}
+      cfg={shiftCfg}
     />
   );
 }
@@ -418,15 +342,19 @@ function ManagerView({
   deals,
   tickets,
   renewals,
+  notes,
+  cfg,
 }: {
   employees: Employee[];
   deals: Deal[];
   tickets: Ticket[];
   renewals: Renewal[];
+  notes: NoteLite[];
+  cfg: ShiftConfig;
 }) {
   const gaps = useMemo(
-    () => computeEmployeeGaps(employees, deals, tickets, renewals),
-    [employees, deals, tickets, renewals]
+    () => computeEmployeeGaps(employees, deals, tickets, renewals, notes, cfg),
+    [employees, deals, tickets, renewals, notes, cfg]
   );
 
   const onShiftGaps = gaps.filter((g) => g.onShift);
@@ -444,7 +372,7 @@ function ManagerView({
             فجوات التسجيل اليومية
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            متابعة تسجيلات الفريق وكشف التأخيرات
+            متابعة تسجيلات الفريق وكشف التأخيرات — «تأخير» بعد {Math.round(cfg.warnMin / 60 * 10) / 10} ساعة بدون تسجيل داخل الشفت، و«فجوة حرجة» بعد {Math.round(cfg.badMin / 60 * 10) / 10} ساعة. أوقات الشفت من «مركز مهام اليوم ← الفريق وأيام العمل».
           </p>
         </div>
         <span className="self-start rounded-full border border-border bg-white/[0.04] px-4 py-1.5 text-[13px] font-semibold text-muted-foreground">
@@ -608,23 +536,26 @@ function EmployeeView({
   deals,
   tickets,
   renewals,
+  notes,
+  cfg,
 }: {
   userName: string;
   employees: Employee[];
   deals: Deal[];
   tickets: Ticket[];
   renewals: Renewal[];
+  notes: NoteLite[];
+  cfg: ShiftConfig;
 }) {
   const name = userName.trim();
 
-  // Determine department & shift from employees table
+  // القسم من جدول الموظفين، والشفت من إعداد «الفريق وأيام العمل»
   const emp = employees.find((e) => e.name.trim() === name);
-  const department = getDepartment(emp?.role);
-  const shiftType = getEmployeeShift(name);
-  const usesSupportThreshold = department === "support" || department === "support_sales";
-  const threshold = usesSupportThreshold ? THRESHOLDS.support : THRESHOLDS.sales;
-  const shiftStart = getShiftStartToday(department, shiftType);
-  const shiftStartMs = shiftStart.getTime();
+  const shift = shiftFor(name, cfg);
+  const threshold = useMemo(() => ({ warn: cfg.warnMin, bad: cfg.badMin }), [cfg.warnMin, cfg.badMin]);
+  const win = shiftWindow(shift);
+  const shiftStartMs = win.start?.getTime() ?? startOfSaudiDay().getTime();
+  const myNotes = notes.filter((x) => x.author_name?.trim() === name && new Date(x.created_at).getTime() >= shiftStartMs);
 
   // My items
   const myDeals = deals.filter((d) => d.assigned_rep_name?.trim() === name);
@@ -639,22 +570,17 @@ function EmployeeView({
   const shiftRenewals = myRenewals.filter((r) => new Date(r.created_at).getTime() >= shiftStartMs);
 
   const registeredToday =
-    shiftDeals.length + shiftTickets.length + shiftRenewals.length;
+    shiftDeals.length + shiftTickets.length + shiftRenewals.length + myNotes.length;
 
-  // تسجيلات خارج الشفت اليوم
-  const todayStartMs = getShiftStartToday("renewals", undefined).getTime();
+  // تسجيلات اليوم خارج ساعات الشفت
+  const todayStartMs = startOfSaudiDay().getTime();
   const allTodayItems = [
     ...myDeals.filter((d) => new Date(d.created_at).getTime() >= todayStartMs).map((d) => d.created_at),
     ...myTickets.filter((t) => new Date(t.created_at).getTime() >= todayStartMs).map((t) => t.created_at),
     ...myRenewals.filter((r) => new Date(r.created_at).getTime() >= todayStartMs).map((r) => r.created_at),
+    ...notes.filter((x) => x.author_name?.trim() === name && new Date(x.created_at).getTime() >= todayStartMs).map((x) => x.created_at),
   ];
-  const extraShiftCount = department === "renewals" ? 0 : allTodayItems.filter((dateStr) => {
-    const h = getSaudiHour(new Date(dateStr));
-    if ((department === "support" || department === "support_sales") && shiftType === "evening") {
-      return !(h >= 17 || h < 1);
-    }
-    return !(h >= 9 && h < 17);
-  }).length;
+  const extraShiftCount = allTodayItems.filter((dateStr) => !inShiftHours(shift, new Date(dateStr))).length;
 
   // Pending now (within shift)
   const now = Date.now();
@@ -687,6 +613,7 @@ function EmployeeView({
     ...shiftDeals.map((d) => d.created_at),
     ...shiftTickets.map((t) => t.created_at),
     ...shiftRenewals.map((r) => r.created_at),
+    ...myNotes.map((x) => x.created_at),
   ].filter(Boolean);
   const lastReg =
     allDates.length > 0

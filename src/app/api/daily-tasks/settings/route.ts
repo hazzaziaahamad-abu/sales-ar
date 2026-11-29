@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getDailyAccess, loadBaselines, loadSettings, saveSetting } from "@/lib/daily-tasks/server";
+import { parseShiftConfig } from "@/lib/shifts";
 import { DEPARTMENTS, SETTING_KEYS, prevWorkday, riyadhDate, riyadhPeriod, type Department, type DeptMembers } from "@/lib/daily-tasks/shared";
 
 export const runtime = "nodejs";
@@ -72,6 +73,11 @@ export async function POST(req: NextRequest) {
           out[d] = { prospect: Math.round(num(a.prospect, 0, 1000) ?? 0), meetings: Math.round(num(a.meetings, 0, 100) ?? 0) };
         }
         await saveSetting(access.orgId, SETTING_KEYS.activity, out);
+      }
+      // البند 6: أوقات الشفت (افتراضي + استثناء لكل موظف بالاسم) وحدود الفجوة
+      if (s.shifts && typeof s.shifts === "object") {
+        const cfg = parseShiftConfig(s.shifts);
+        await saveSetting(access.orgId, SETTING_KEYS.shifts, cfg);
       }
       if (s.members && typeof s.members === "object") {
         const { data: users } = await supabaseAdmin.from("user_profiles").select("id, name").eq("org_id", access.orgId);

@@ -9,6 +9,7 @@ import {
 } from "@/lib/daily-tasks/shared";
 import { DailyReportView } from "./daily-report";
 import { DailyTasksBar } from "./daily-tasks-bar";
+import type { Shift, ShiftConfig } from "@/lib/shifts";
 import { SALES_KPI_FIELDS, loadSalesKpiTargets, saveSalesKpiTargets, type SalesKpiTargets } from "@/lib/sales-kpi-targets";
 
 interface SettingsData {
@@ -393,6 +394,71 @@ function Team({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: st
         </div>
         <button type="button" onClick={() => onSave({ settings: { workDays: days } }, "حُفظت أيام العمل")} className="w-full rounded-xl bg-cyan py-2 text-sm font-bold text-[#07090F]">حفظ</button>
       </div>
+      <ShiftsEditor data={data} onSave={onSave} />
+    </div>
+  );
+}
+
+// ─── البند 6: أوقات الشفت لكل موظف ───────────────────────────────────────
+function ShiftsEditor({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: string) => Promise<void> }) {
+  const [cfg, setCfg] = useState<ShiftConfig>(data.settings.shifts);
+  const timeCls = "rounded-lg border border-border bg-muted px-1.5 py-1 text-xs font-mono";
+  const dayChips = (sel: number[], onToggle: (i: number) => void) => (
+    <div className="flex flex-wrap gap-1">
+      {DAYS.map((l, i) => (
+        <button key={l} type="button" onClick={() => onToggle(i)}
+          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${sel.includes(i) ? "border-cyan bg-cyan-dim text-cyan" : "border-border text-muted-foreground"}`}>{l.replace("ال", "")}</button>
+      ))}
+    </div>
+  );
+  const toggleDay = (days: number[], i: number) => (days.includes(i) ? days.filter((x) => x !== i) : [...days, i].sort());
+  const setUser = (name: string, sh: Shift | null) => setCfg((c) => {
+    const byName = { ...c.byName };
+    if (sh) byName[name] = sh; else delete byName[name];
+    return { ...c, byName };
+  });
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm lg:col-span-2">
+      <b>أوقات الشفت (فجوات التسجيل)</b>
+      <p className="text-xs text-muted-foreground">
+        الموظف داخل شفته ولم يسجّل (إضافة سجل أو ملاحظة متابعة) من {Math.round(cfg.warnMin / 6) / 10} ساعة ← «تأخير»، ومن {Math.round(cfg.badMin / 6) / 10} ساعة ← «فجوة حرجة».
+        لو النهاية قبل البداية يعني الشفت يعبر منتصف الليل (مثل ٥ م – ١ ص).
+      </p>
+      <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted/40 p-2">
+        <span className="font-bold">الشفت الافتراضي</span>
+        <input type="time" value={cfg.default.start} onChange={(e) => setCfg({ ...cfg, default: { ...cfg.default, start: e.target.value } })} className={timeCls} />
+        <span>إلى</span>
+        <input type="time" value={cfg.default.end} onChange={(e) => setCfg({ ...cfg, default: { ...cfg.default, end: e.target.value } })} className={timeCls} />
+        {dayChips(cfg.default.days, (i) => setCfg({ ...cfg, default: { ...cfg.default, days: toggleDay(cfg.default.days, i) } }))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <label className="flex items-center gap-1">تأخير بعد
+          <input type="number" min={5} value={cfg.warnMin} onChange={(e) => setCfg({ ...cfg, warnMin: Number(e.target.value) || 0 })} className={inputCls} /> دقيقة</label>
+        <label className="flex items-center gap-1">فجوة حرجة بعد
+          <input type="number" min={10} value={cfg.badMin} onChange={(e) => setCfg({ ...cfg, badMin: Number(e.target.value) || 0 })} className={inputCls} /> دقيقة</label>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-xs">
+          <thead className="text-muted-foreground"><tr><th className="py-1.5 text-right">الموظف</th><th className="py-1.5">شفت مختلف؟</th><th className="py-1.5">من</th><th className="py-1.5">إلى</th><th className="py-1.5">الأيام</th></tr></thead>
+          <tbody>
+            {data.users.map((u) => {
+              const own = cfg.byName[u.name.trim()];
+              return (
+                <tr key={u.id} className="border-t border-border">
+                  <td className="py-1.5">{u.name}</td>
+                  <td className="py-1.5 text-center">
+                    <input type="checkbox" checked={!!own} onChange={(e) => setUser(u.name.trim(), e.target.checked ? { ...cfg.default } : null)} aria-label={`شفت ${u.name}`} />
+                  </td>
+                  <td className="py-1.5 text-center">{own ? <input type="time" value={own.start} onChange={(e) => setUser(u.name.trim(), { ...own, start: e.target.value })} className={timeCls} /> : <span className="text-muted-foreground">{cfg.default.start}</span>}</td>
+                  <td className="py-1.5 text-center">{own ? <input type="time" value={own.end} onChange={(e) => setUser(u.name.trim(), { ...own, end: e.target.value })} className={timeCls} /> : <span className="text-muted-foreground">{cfg.default.end}</span>}</td>
+                  <td className="py-1.5">{own ? dayChips(own.days, (i) => setUser(u.name.trim(), { ...own, days: toggleDay(own.days, i) })) : <span className="text-muted-foreground">الافتراضي</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" onClick={() => onSave({ settings: { shifts: cfg } }, "حُفظت أوقات الشفت")} className="w-full rounded-xl bg-cyan py-2 text-sm font-bold text-[#07090F]">حفظ أوقات الشفت</button>
     </div>
   );
 }
