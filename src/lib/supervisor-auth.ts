@@ -8,7 +8,6 @@ import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getDailyAccess } from "@/lib/daily-tasks/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { SUPERVISOR_ROLE_NAMES } from "@/lib/supervisor-role";
 
 export type SupervisorAuth =
   | { ok: true; orgId: string; via: "session" | "token"; name: string }
@@ -40,9 +39,8 @@ export async function authorizeSupervisor(req: NextRequest): Promise<SupervisorA
   const access = await getDailyAccess(null);
   if (!access) return { ok: false, status: 401, error: "Unauthorized" };
   if (access.isManager || access.isSuper) return { ok: true, orgId: access.orgId, via: "session", name: access.name };
-  // دور «مشرف — قراءة فقط» (البند 12)
-  const { data } = await supabaseAdmin.from("user_profiles").select("roles(name)").eq("id", access.userId).maybeSingle();
-  const role = (Array.isArray(data?.roles) ? data?.roles[0] : data?.roles) as { name?: string } | null;
-  if (role?.name && SUPERVISOR_ROLE_NAMES.includes(role.name)) return { ok: true, orgId: access.orgId, via: "session", name: access.name };
+  // حساب «مشرف — قراءة فقط» (البند 12)
+  const { data } = await supabaseAdmin.from("user_profiles").select("is_read_only").eq("id", access.userId).maybeSingle();
+  if (data?.is_read_only === true) return { ok: true, orgId: access.orgId, via: "session", name: access.name };
   return { ok: false, status: 403, error: "للمدير أو المشرف فقط" };
 }

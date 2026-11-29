@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { READONLY_CLAIM } from "@/lib/supervisor-role";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -28,7 +29,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const { id } = await params;
   const body = await req.json();
-  const { name, email, org_id, allowed_pages, is_super_admin, password, extra_org_ids, is_active } = body;
+  const { name, email, org_id, allowed_pages, is_super_admin, password, extra_org_ids, is_active, is_read_only } = body;
 
   const profileUpdates: Record<string, unknown> = {};
   if (name !== undefined) profileUpdates.name = name;
@@ -47,6 +48,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     });
     if (banError) return NextResponse.json({ error: banError.message }, { status: 500 });
     profileUpdates.is_active = is_active;
+  }
+
+  // البند 12: «مشرف — قراءة فقط» — العلم في الملف وفي app_metadata (يقرأه الـmiddleware وسياسات RLS)
+  if (typeof is_read_only === "boolean") {
+    if (is_read_only && id === admin.id) {
+      return NextResponse.json({ error: "ما تقدر تخلي حسابك قراءة فقط" }, { status: 400 });
+    }
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(id);
+    const { error: metaError } = await supabaseAdmin.auth.admin.updateUserById(id, {
+      app_metadata: { ...(authUser?.user?.app_metadata ?? {}), [READONLY_CLAIM]: is_read_only },
+    });
+    if (metaError) return NextResponse.json({ error: metaError.message }, { status: 500 });
+    profileUpdates.is_read_only = is_read_only;
+    if (is_read_only) profileUpdates.is_super_admin = false;
   }
 
   // Update auth email and/or password if changed

@@ -15,12 +15,15 @@ export interface AuthUser {
   roleName: string;
   allowedPages: string[];
   isSuperAdmin: boolean;
+  /** البند 12: «مشرف — قراءة فقط» — يشوف ولا يعدّل */
+  isReadOnly?: boolean;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;          // الهوية الفعّالة (المستخدَم فيها العرض إن وُجد)
   realUser: AuthUser | null;      // المستخدم الحقيقي المسجّل دخوله
   isImpersonating: boolean;       // هل الأدمن يشاهد كموظف الآن؟
+  isReadOnly: boolean;            // عرض فقط: دخول كموظف أو حساب «مشرف — قراءة فقط»
   impersonate: (target: AuthUser) => void;  // للسوبر أدمن فقط
   stopImpersonating: () => void;
   loading: boolean;
@@ -47,10 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const user = viewAs ?? realUser;
   const isImpersonating = viewAs !== null;
 
-  // وضع «العرض فقط» يمنع أي كتابة على قاعدة البيانات أثناء الدخول كموظف.
+  // وضع «العرض فقط» يمنع أي كتابة على قاعدة البيانات أثناء الدخول كموظف، ولحساب المشرف (قراءة فقط).
+  const isReadOnly = isImpersonating || !!realUser?.isReadOnly;
   useEffect(() => {
-    setDbReadOnly(isImpersonating);
-  }, [isImpersonating]);
+    setDbReadOnly(isReadOnly);
+  }, [isReadOnly]);
 
   const loadUser = useCallback(async () => {
     const supabase = createClient();
@@ -94,7 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roleId: role.id,
       roleName: role.name,
       allowedPages: role.allowed_pages,
-      isSuperAdmin: profile.is_super_admin,
+      isSuperAdmin: profile.is_read_only ? false : profile.is_super_admin,
+      isReadOnly: profile.is_read_only === true,
     };
 
     setRealUser(authUserData);
@@ -207,7 +212,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, realUser, isImpersonating, impersonate, stopImpersonating, loading, signOut, activeOrgId, switchOrg, orgs }}>
+    <AuthContext.Provider value={{ user, realUser, isImpersonating, isReadOnly, impersonate, stopImpersonating, loading, signOut, activeOrgId, switchOrg, orgs }}>
       {children}
     </AuthContext.Provider>
   );
