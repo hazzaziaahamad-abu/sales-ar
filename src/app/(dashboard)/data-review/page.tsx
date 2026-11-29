@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { fetchDeals, fetchRenewals } from "@/lib/supabase/db";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { isUrgentAdmin } from "@/lib/urgent-followup";
-import { dealHrefFor, hasNameLetters, isOpenDealStage } from "@/lib/deal-rules";
+import { dealHrefFor, hasNameLetters, nameRequired } from "@/lib/deal-rules";
 import { formatDate, formatPhone } from "@/lib/utils/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Deal, Renewal } from "@/types";
@@ -50,7 +50,7 @@ export default function DataReviewPage() {
       if (hasNameLetters(d.client_name)) continue;
       out.push({
         key: `d-${d.id}`, section: d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب",
-        name: d.client_name, phone: d.client_phone, state: d.stage, open: isOpenDealStage(d.stage),
+        name: d.client_name, phone: d.client_phone, state: d.stage, open: nameRequired(d.stage),
         owner: d.assigned_rep_name?.trim() || "بدون موظف", created: d.created_at, href: dealHrefFor(d, merged),
       });
     }
@@ -81,7 +81,7 @@ export default function DataReviewPage() {
         </div>
         <div>
           <h1 className="text-xl font-extrabold text-foreground">مراجعة البيانات — أسماء أرقام</h1>
-          <p className="text-xs text-muted-foreground">سجلات اسم العميل فيها رقم بدل اسم المحل. قائمة للمراجعة فقط — ما يتعدّل شيء تلقائياً.</p>
+          <p className="text-xs text-muted-foreground">سجلات اسم العميل فيها رقم بدل اسم المحل. الرقم مقبول قبل «تفاوض» وللاستهداف الخاطئ، فالافتراضي يعرض اللي تحتاج تصحيح. قائمة للمراجعة فقط — ما يتعدّل شيء تلقائياً.</p>
         </div>
       </div>
 
@@ -92,7 +92,7 @@ export default function DataReviewPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />
-              المفتوحة فقط
+              اللي تحتاج تصحيح فقط (صفقات من «تفاوض» وما بعدها + تجديدات مفتوحة)
             </label>
             <select value={owner} onChange={(e) => setOwner(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2">
               <option value="">كل الموظفين</option>

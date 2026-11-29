@@ -27,7 +27,7 @@ import { AchievementSummary } from "@/components/achievement-summary";
 import SalesKPIDashboard from "@/components/sales/SalesKPIDashboard";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { phoneKey } from "@/lib/client-meetings";
-import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, hasNameLetters, NAME_RULE_MESSAGE, normalizePhone, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
+import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, hasNameLetters, nameRequired, NAME_RULE_MESSAGE, normalizePhone, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
 import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
 import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
 import { dealPaymentDay, isCompletedWithoutPaymentDate } from "@/lib/sales-metrics";
@@ -1425,6 +1425,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   function changeStage(val: string) {
     setForm((f) => ({ ...f, stage: val }));
     if (valueError) setValueError(null);
+    if (nameError && !nameRequired(val)) setNameError(null);
     // النقل لمرحلة خاسرة: نافذة اختيار السبب مباشرة
     if (isLostStage(val)) { setLossError(null); setLossDialogOpen(true); }
   }
@@ -1432,7 +1433,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
   async function handleSave(skipDupCheck = false) {
     if (!form.client_name.trim()) return;
     // البند 3: اسم المحل لازم يكون حروف (مو رقم جوال) — للسجلات الجديدة فقط
-    if (!hasNameLetters(form.client_name) && rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null)) {
+    // الرقم كاسم مسموح قبل «تفاوض» وفي المراحل الخاسرة (الاستهداف الخاطئ ما له محل)
+    if (!hasNameLetters(form.client_name) && nameRequired(form.stage) && rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null)) {
       setNameError(NAME_RULE_MESSAGE);
       document.getElementById("client_name")?.focus();
       return;
@@ -3728,13 +3730,17 @@ export function SalesSection({ salesType }: SalesPageProps) {
                 id="client_name"
                 value={form.client_name}
                 onChange={(e) => { setForm({ ...form, client_name: e.target.value }); if (nameError) setNameError(null); }}
-                placeholder="اسم المحل (حروف — مو رقم الجوال)"
+                placeholder="اسم المحل — أو رقم الجوال لو ما عنده محل (قبل التفاوض)"
                 className={nameError ? "border-red-500" : ""}
               />
               {nameError ? (
                 <p className="text-[11px] text-red-400">{nameError}</p>
               ) : form.client_name.trim() && !hasNameLetters(form.client_name) ? (
-                <p className="text-[11px] text-amber-400">الاسم أرقام فقط — اكتب اسم المحل عشان يسهل البحث عنه</p>
+                <p className="text-[11px] text-amber-400">
+                  {nameRequired(form.stage)
+                    ? `مرحلة «${form.stage}» تتطلب اسم المحل بالحروف`
+                    : "مقبول الرقم الحين — لما تنقل الصفقة لـ«تفاوض» لازم تكتب اسم المحل"}
+                </p>
               ) : null}
             </div>
 

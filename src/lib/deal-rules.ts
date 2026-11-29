@@ -101,8 +101,8 @@ export function dealIssues(d: DealLike, supportMerged: boolean): DataIssue[] {
       href,
     });
   }
-  // اسم المحل رقم: للصفقات المفتوحة فقط (المغلقة القديمة ما نطالب فيها) — تنبيه بدون منع
-  if (isOpenDealStage(d.stage) && !hasNameLetters(d.client_name)) {
+  // اسم المحل رقم: من «تفاوض» وما بعدها فقط (الاستهداف الخاطئ والمراحل الأولى مسموح لها الرقم) — تنبيه بدون منع
+  if (nameRequired(d.stage) && !hasNameLetters(d.client_name)) {
     out.push({
       key: `deal-${d.id}-name`, kind: "client_name", entityType: "deal", id: d.id, name: d.client_name, owner: d.assigned_rep_name,
       problem: "الاسم المسجّل رقم",
@@ -173,7 +173,14 @@ export function reasonLabel(reason: string | null | undefined, createdAt?: strin
 /** الاسم لازم يحتوي حرفاً واحداً على الأقل (عربي/إنجليزي) — الأرقام والرموز وحدها مرفوضة */
 export const hasNameLetters = (name?: string | null) => /\p{L}/u.test(name ?? "");
 
-export const NAME_RULE_MESSAGE = "اكتب اسم المحل بالحروف — الأرقام وحدها ما تنقبل (رقم الجوال له خانة خاصة). لو ما تعرف الاسم اكتب وصفاً مثل «كافيه - حي النرجس».";
+export const NAME_RULE_MESSAGE = "من مرحلة «تفاوض» وما بعدها لازم اسم المحل بالحروف — الأرقام وحدها ما تنقبل (رقم الجوال له خانة خاصة). لو ما تعرف الاسم اكتب وصفاً مثل «كافيه - حي النرجس».";
+
+/**
+ * اسم المحل إجباري فقط من «تفاوض» وما بعدها (نفس مراحل القيمة والباقة).
+ * قبلها (قيد التواصل، عميل جديد…) والمراحل الخاسرة (استهداف خاطئ، غير متجاوب…) يُقبل رقم الجوال كاسم،
+ * لأن الاستهداف الخاطئ ما له محل أصلاً.
+ */
+export const nameRequired = (stage: string) => needsValue(stage);
 
 /**
  * يوحّد صيغة الجوال السعودي إلى 05XXXXXXXX (يشيل +966 / 00966 / 966 / المسافات والشرطات).
