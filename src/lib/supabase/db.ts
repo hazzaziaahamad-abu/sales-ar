@@ -1787,12 +1787,17 @@ export async function createFollowUpNote(
   entityType: "deal" | "renewal" | "ticket",
   entityId: string,
   note: string,
-  authorName: string
+  authorName: string,
+  /** البند 10: نوع القرار المطلوب من المدير (خصم/استثناء دفع/...) — يُرسل فقط لو موجود */
+  decisionType?: string | null
 ): Promise<FollowUpNote> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("follow_up_notes")
-    .insert({ org_id: getOrgId(), entity_type: entityType, entity_id: entityId, note, author_name: authorName })
+    .insert({
+      org_id: getOrgId(), entity_type: entityType, entity_id: entityId, note, author_name: authorName,
+      ...(decisionType ? { decision_type: decisionType, decision_status: "pending" } : {}),
+    })
     .select()
     .single();
   if (error) throw error;
@@ -1929,7 +1934,9 @@ export async function createMentionNotification(
   entityName: string,
   mentionedName: string,
   authorName: string,
-  noteText: string
+  noteText: string,
+  /** البند 10: منشن «يحتاج قرار المدير» */
+  decisionType?: string | null
 ): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.from("mention_notifications").insert({
@@ -1941,8 +1948,84 @@ export async function createMentionNotification(
     mentioned_name: mentionedName,
     author_name: authorName,
     note_text: noteText,
+    ...(decisionType ? { needs_decision: true, decision_type: decisionType, decision_status: "pending" } : {}),
   });
   if (error) throw error;
+}
+
+// ─── البند 10: قرارات المدير ────────────────────────────────────────────────
+export const DECISION_TYPES = ["خصم", "استثناء دفع", "تفعيل قبل الدفع", "أخرى"] as const;
+
+/** مدراء المنشنات (سوبر أدمن أو دور «مدير/admin») — يستلمون «يحتاج قرار» لو ما انذكر مدير بالاسم */
+export async function fetchDecisionManagers(): Promise<string[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("user_profiles")
+    .select("name, is_super_admin, is_active, roles(name)")
+    .eq("org_id", getOrgId());
+  if (error) throw error;
+  return (data ?? [])
+    .filter((u) => {
+      const role = (Array.isArray(u.roles) ? u.roles[0] : u.roles) as { name?: string } | null;
+      return u.is_active !== false && (u.is_super_admin === true || role?.name === "مدير" || role?.name === "admin");
+    })
+    .map((u) => (u.name as string)?.trim())
+    .filter((n): n is string => !!n && n !== "منال");
+}
+
+/** منشنات «تحتاج قرار» المعلّقة للمدير (كلها، مو آخر ٥٠). قبل تطبيق الـmigration ترجع []. */
+export async function fetchPendingDecisionMentions(userName: string): Promise<MentionNotification[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("mention_notifications")
+    .select("*")
+    .eq("org_id", getOrgId())
+    .eq("mentioned_name", userName)
+    .eq("needs_decision", true)
+    .eq("decision_status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (error) return [];
+  return (data || []) as MentionNotification[];
+}
+
+/** عدد «تحتاج قرار» المعلّقة للمدير — للعداد الأحمر. لو الأعمدة ما انضافت بعد نرجع null. */
+export async function countPendingDecisions(userName: string): Promise<number | null> {
+  const supabase = createClient();
+  const { count, error } = await supabase
+    .from("mention_notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("org_id", getOrgId())
+    .eq("mentioned_name", userName)
+    .eq("needs_decision", true)
+    .eq("decision_status", "pending");
+  if (error) return null;
+  return count ?? 0;
+}
+
+/**
+ * «تم القرار»: يكتب القرار على الملاحظة الأصلية وفي سجل العميل، يقفل منشنات القرار لهذه الملاحظة،
+ * ويُشعر كاتب الملاحظة (منشن عادي).
+ */
+export async function recordManagerDecision(m: MentionNotification, decisionText: string, managerName: string): Promise<void> {
+  const supabase = createClient();
+  const orgId = getOrgId();
+  const text = decisionText.trim();
+  if (!text) throw new Error("اكتب القرار");
+  const now = new Date().toISOString();
+  const { error: e1 } = await supabase.from("follow_up_notes")
+    .update({ decision_status: "decided", decision_text: text, decided_by: managerName, decided_at: now })
+    .eq("id", m.note_id).eq("org_id", orgId);
+  if (e1) throw e1;
+  const { error: e2 } = await supabase.from("mention_notifications")
+    .update({ decision_status: "decided", is_read: true })
+    .eq("note_id", m.note_id).eq("org_id", orgId).eq("needs_decision", true);
+  if (e2) throw e2;
+  const noteText = `✅ قرار المدير${m.decision_type ? ` (${m.decision_type})` : ""}: ${text}\n@${m.author_name}`;
+  const created = await createFollowUpNote(m.entity_type, m.entity_id, noteText, managerName);
+  if (m.author_name && m.author_name !== managerName) {
+    await createMentionNotification(created.id, m.entity_type, m.entity_id, m.entity_name, m.author_name, managerName, noteText);
+  }
 }
 
 export async function fetchMentionNotifications(userName: string): Promise<MentionNotification[]> {

@@ -465,6 +465,12 @@ export interface FollowUpNote {
   author_name: string;
   edited_at?: string;
   edited_by?: string;
+  /** البند 10: «يحتاج قرار المدير» */
+  decision_type?: string | null;
+  decision_status?: "pending" | "decided" | null;
+  decision_text?: string | null;
+  decided_by?: string | null;
+  decided_at?: string | null;
   created_at: string;
 }
 
@@ -479,6 +485,10 @@ export interface MentionNotification {
   author_name: string;
   note_text: string;
   is_read: boolean;
+  /** البند 10: منشن يحتاج قرار المدير (تبويب «تحتاج قرار») */
+  needs_decision?: boolean;
+  decision_type?: string | null;
+  decision_status?: "pending" | "decided" | null;
   created_at: string;
 }
 

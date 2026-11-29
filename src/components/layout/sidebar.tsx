@@ -65,7 +65,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
-import { countPendingDeals, countUrgentFollowupDeals, fetchMentionNotifications, URGENT_ADMIN_DAYS } from "@/lib/supabase/db";
+import { countPendingDeals, countUrgentFollowupDeals, fetchMentionNotifications, countPendingDecisions, URGENT_ADMIN_DAYS } from "@/lib/supabase/db";
 import { isMentionsManager, MENTIONS_UPDATED_EVENT } from "@/components/mentions/mention-alert-banner";
 import { useWorkClock } from "@/components/work/work-clock";
 import { fmtDuration } from "@/lib/work-hours";
@@ -214,7 +214,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const userName = user?.name;
   useEffect(() => {
     if (!isManager || !userName) return;
-    const load = () => fetchMentionNotifications(userName).then((m) => setMentionCount(m.filter((x) => !x.is_read).length)).catch(() => {});
+    // البند 10: العداد الأحمر = «تحتاج قرار» المعلّقة فقط (قبل الـmigration نرجع لغير المقروءة)
+    const load = () => countPendingDecisions(userName)
+      .then((n) => (n === null ? fetchMentionNotifications(userName).then((m) => m.filter((x) => !x.is_read).length) : n))
+      .then(setMentionCount)
+      .catch(() => {});
     load();
     const id = setInterval(load, 60000);
     window.addEventListener(MENTIONS_UPDATED_EVENT, load);
