@@ -23,6 +23,7 @@ import {
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
 import { ClientProfilePanel } from "@/components/client-profile-panel";
 import { useAuth } from "@/lib/auth-context";
+import { rulesApply, reasonError, OTHER_REASON } from "@/lib/deal-rules";
 
 import {
   RENEWAL_STATUSES,
@@ -134,6 +135,7 @@ const EMPTY_FORM = {
   payment_date: "",
   status: "مجدول",
   cancel_reason: "",
+  cancel_note: "",
   assigned_rep: "",
   notes: "",
 };
@@ -246,6 +248,8 @@ export default function RenewalsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  // البند 2: سبب الإلغاء إجباري للتجديدات الجديدة (و«أخرى» تتطلب نصاً)
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -799,11 +803,13 @@ export default function RenewalsPage() {
   function openAddModal() {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, assigned_rep: authUser?.name || "" });
+    setCancelError(null);
     setModalOpen(true);
   }
 
   function openEditModal(renewal: Renewal) {
     setEditingId(renewal.id);
+    setCancelError(null);
     setForm({
       customer_name: renewal.customer_name,
       customer_phone: renewal.customer_phone || "",
@@ -813,6 +819,7 @@ export default function RenewalsPage() {
       payment_date: renewal.payment_date ? renewal.payment_date.slice(0, 10) : "",
       status: renewal.status,
       cancel_reason: renewal.cancel_reason || "",
+      cancel_note: renewal.cancel_note || "",
       assigned_rep: renewal.assigned_rep || "",
       notes: renewal.notes || "",
     });
@@ -821,6 +828,15 @@ export default function RenewalsPage() {
 
   async function handleSave() {
     if (!form.customer_name.trim() || !form.plan_name.trim() || !form.renewal_date) return;
+    if (form.status === "ملغي بسبب") {
+      const editingRenewal = editingId ? renewals.find((r) => r.id === editingId) : undefined;
+      const err = reasonError(form.cancel_reason, form.cancel_note);
+      if (err && rulesApply(editingRenewal?.created_at)) {
+        setCancelError(err.replace("الخسارة", "الإلغاء"));
+        return;
+      }
+    }
+    setCancelError(null);
     setSaving(true);
     try {
       const isCompleting = form.status === "مكتمل";
@@ -833,6 +849,10 @@ export default function RenewalsPage() {
         payment_date: form.payment_date ? dateToTimestamp(form.payment_date) : (isCompleting ? saudiTimestamp() : null),
         status: form.status,
         cancel_reason: form.status === "ملغي بسبب" ? form.cancel_reason || undefined : undefined,
+        // cancel_note يُرسل فقط مع «أخرى» (أو لمسح نص قديم)
+        ...(form.status === "ملغي بسبب" && form.cancel_reason === OTHER_REASON
+          ? { cancel_note: form.cancel_note.trim() || null }
+          : editingId && renewals.find((r) => r.id === editingId)?.cancel_note ? { cancel_note: null } : {}),
         assigned_rep: form.assigned_rep || undefined,
         notes: form.notes || undefined,
       };
@@ -2558,10 +2578,10 @@ export default function RenewalsPage() {
             {/* Cancel reason - only when status is ملغي */}
             {form.status === "ملغي بسبب" && (
               <div className="grid gap-1.5">
-                <Label>سبب الإلغاء</Label>
+                <Label>سبب الإلغاء{rulesApply(editingId ? renewals.find((r) => r.id === editingId)?.created_at : null) && <span className="text-red-400"> *</span>}</Label>
                 <Select
                   value={form.cancel_reason}
-                  onValueChange={(val) => val && setForm({ ...form, cancel_reason: val })}
+                  onValueChange={(val) => { if (val) { setForm({ ...form, cancel_reason: val }); setCancelError(null); } }}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="اختر سبب الإلغاء" />
@@ -2574,6 +2594,15 @@ export default function RenewalsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {form.cancel_reason === OTHER_REASON && (
+                  <Textarea
+                    value={form.cancel_note}
+                    onChange={(e) => { setForm({ ...form, cancel_note: e.target.value }); setCancelError(null); }}
+                    placeholder="اكتب سبب الإلغاء بالتفصيل (إجباري مع «أخرى»)"
+                    rows={2}
+                  />
+                )}
+                {cancelError && <p className="text-xs text-red-400">{cancelError}</p>}
               </div>
             )}
 

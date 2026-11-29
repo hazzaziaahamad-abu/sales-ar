@@ -49,7 +49,7 @@ export function valueRuleMessage(missing: string[], stage: string): string {
 export interface DataIssue {
   /** مفتاح فريد: نوع-معرّف-المشكلة */
   key: string;
-  kind: "deal_value";
+  kind: "deal_value" | "loss_reason";
   entityType: "deal" | "renewal";
   id: string;
   name: string;
@@ -63,11 +63,13 @@ export interface DataIssue {
 
 export const ISSUE_LABEL: Record<DataIssue["kind"], string> = {
   deal_value: "📝 صفقات متقدمة بدون قيمة/باقة",
+  loss_reason: "❓ صفقات خاسرة بدون سبب",
 };
 
 type DealLike = {
   id: string; client_name: string; stage: string; deal_value?: number | null; plan?: string | null;
   sales_type?: string | null; assigned_rep_name?: string | null; created_at?: string;
+  loss_reason?: string | null; loss_note?: string | null;
 };
 
 export function dealHrefFor(d: { id: string; sales_type?: string | null }, supportMerged: boolean): string {
@@ -88,6 +90,15 @@ export function dealIssues(d: DealLike, supportMerged: boolean): DataIssue[] {
       href,
     });
   }
+  // سبب الخسارة: للصفقات الجديدة فقط (القديمة الخاسرة ما نطالب فيها)
+  if (isLostStage(d.stage) && rulesApply(d.created_at) && reasonError(d.loss_reason, d.loss_note)) {
+    out.push({
+      key: `deal-${d.id}-loss`, kind: "loss_reason", entityType: "deal", id: d.id, name: d.client_name, owner: d.assigned_rep_name,
+      problem: `«${d.stage}» بدون سبب واضح`,
+      action: "افتح الصفقة واختر سبب الخسارة من القائمة",
+      href,
+    });
+  }
   return out;
 }
 
@@ -99,4 +110,41 @@ export function completionBlockReason(d: { stage?: string; deal_value?: number |
   if (!rulesApply(d.created_at)) return null;
   const missing = missingValueFields({ stage: "مكتملة", deal_value: d.deal_value, plan: d.plan });
   return missing.length ? valueRuleMessage(missing, "مكتملة") : null;
+}
+
+// ─── البند 2: سبب الخسارة/الإلغاء ─────────────────────────────────────────
+/** المراحل الخاسرة — النقل إليها يتطلب سبباً من القائمة */
+export const LOST_DEAL_STAGES = ["مرفوض مع سبب", "غير مهتم", "كنسل التجربة", "غير متجاوب", "استهداف خاطئ"] as const;
+const LOST = new Set<string>(LOST_DEAL_STAGES);
+export const isLostStage = (stage: string) => LOST.has(stage);
+
+export const OTHER_REASON = "أخرى";
+export const LOSS_REASONS = [
+  "السعر مرتفع",
+  "لا يحتاج الخدمة حالياً",
+  "عنده نظام/منيو آخر",
+  "لا يرد",
+  "المحل مغلق/لم يفتح بعد",
+  "رقم خطأ",
+  "يريد ميزة غير موجودة",
+  "قرار عند شخص آخر",
+  OTHER_REASON,
+] as const;
+
+/** تسمية الصفقات الخاسرة القديمة اللي ما لها سبب — تنفصل في التحليل عشان ما تخرّب النسب */
+export const NO_REASON_LEGACY = "بدون سبب (قبل التحديث)";
+export const NO_REASON = "بدون سبب";
+
+/** رسالة خطأ سبب الخسارة/الإلغاء أو null لو سليم */
+export function reasonError(reason?: string | null, note?: string | null): string | null {
+  if (!(reason ?? "").trim()) return "اختر سبب الخسارة من القائمة قبل الحفظ.";
+  if (reason === OTHER_REASON && !(note ?? "").trim()) return "اخترت «أخرى» — اكتب السبب بالتفصيل قبل الحفظ.";
+  return null;
+}
+
+/** التسمية المعروضة في التحليل */
+export function reasonLabel(reason: string | null | undefined, createdAt?: string | null): string {
+  const r = (reason ?? "").trim();
+  if (r) return r;
+  return rulesApply(createdAt) ? NO_REASON : NO_REASON_LEGACY;
 }

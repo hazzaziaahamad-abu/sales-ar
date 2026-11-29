@@ -27,7 +27,7 @@ import { AchievementSummary } from "@/components/achievement-summary";
 import SalesKPIDashboard from "@/components/sales/SalesKPIDashboard";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { phoneKey } from "@/lib/client-meetings";
-import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues } from "@/lib/deal-rules";
+import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
 import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
 import { getKpiStatus, KPI_STATUS_STYLES, KPI_TARGETS } from "@/lib/utils/constants";
 import { StatCard } from "@/components/ui/stat-card";
@@ -211,6 +211,8 @@ const EMPTY_FORM = {
   last_contact: todayLocal(),
   callback_date: "",
   close_date: "",
+  loss_reason: "",
+  loss_note: "",
 };
 
 export interface SalesPageProps {
@@ -311,6 +313,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [campaignError, setCampaignError] = useState(false);
   // البند 1: رسالة «الباقة والقيمة مطلوبة» عند الحفظ في مرحلة متقدمة
   const [valueError, setValueError] = useState<string | null>(null);
+  // البند 2: نافذة «سبب الخسارة» تنفتح عند النقل لمرحلة خاسرة
+  const [lossDialogOpen, setLossDialogOpen] = useState(false);
+  const [lossError, setLossError] = useState<string | null>(null);
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -1260,16 +1265,36 @@ export function SalesSection({ salesType }: SalesPageProps) {
     return tips;
   }
 
-  /* Lost deals analysis — from real deals with stage "مرفوض مع سبب" */
-  const lostDeals = repFilteredDeals.filter((d) => d.stage === "مرفوض مع سبب");
+  /* Lost deals analysis — كل المراحل الخاسرة؛ القديمة بدون سبب تنفصل في بند «بدون سبب (قبل التحديث)» */
+  const lostDeals = repFilteredDeals.filter((d) => isLostStage(d.stage));
   const lostReasons = lostDeals.reduce<Record<string, { count: number; value: number }>>((acc, d) => {
-    const reason = d.loss_reason || "أخرى";
+    const reason = reasonLabel(d.loss_reason, d.created_at);
     if (!acc[reason]) acc[reason] = { count: 0, value: 0 };
     acc[reason].count++;
     acc[reason].value += dv(d);
     return acc;
   }, {});
   const totalLostValue = lostDeals.reduce((s, d) => s + dv(d), 0);
+  /** توزيع الخسارة حسب بُعد (الموظف / المصدر) مع أكثر سبب فيه */
+  const lostBreakdown = (keyOf: (d: Deal) => string) => {
+    const m = new Map<string, { count: number; reasons: Record<string, number> }>();
+    for (const d of lostDeals) {
+      const k = keyOf(d);
+      const row = m.get(k) ?? { count: 0, reasons: {} };
+      row.count++;
+      const r = reasonLabel(d.loss_reason, d.created_at);
+      row.reasons[r] = (row.reasons[r] ?? 0) + 1;
+      m.set(k, row);
+    }
+    return [...m.entries()]
+      .map(([name, v]) => {
+        const top = Object.entries(v.reasons).sort((a, b) => b[1] - a[1])[0];
+        return { name, count: v.count, pct: lostDeals.length ? Math.round((v.count / lostDeals.length) * 100) : 0, topReason: top?.[0] ?? "", topPct: top ? Math.round((top[1] / v.count) * 100) : 0 };
+      })
+      .sort((a, b) => b.count - a.count);
+  };
+  const lostByRep = lostBreakdown((d) => d.assigned_rep_name?.trim() || "بدون موظف");
+  const lostBySource = lostBreakdown((d) => d.source?.trim() || "بدون مصدر");
 
   /* Source ROI data */
   const sourceData = SOURCES.map((src) => {
@@ -1347,10 +1372,29 @@ export function SalesSection({ salesType }: SalesPageProps) {
       last_contact: deal.last_contact || deal.deal_date || todayLocal(),
       callback_date: deal.callback_date ? deal.callback_date.slice(0, 16) : "",
       close_date: deal.close_date ? deal.close_date.slice(0, 10) : "",
+      loss_reason: deal.loss_reason || "",
+      loss_note: deal.loss_note || "",
     });
     setCampaignError(false);
     setValueError(null);
     setModalOpen(true);
+  }
+
+  /** حقول سبب الخسارة للحفظ: تُحفظ للمراحل الخاسرة فقط — والقديم (بدون اختيار) يبقى مثل ما هو */
+  function lossFields(): { loss_reason?: string; loss_note?: string | null } {
+    if (!isLostStage(form.stage)) return {};
+    if (!form.loss_reason) return {};
+    // loss_note يُرسل فقط مع «أخرى» (أو لمسح نص قديم عند تغيير السبب)
+    if (form.loss_reason === OTHER_REASON) return { loss_reason: form.loss_reason, loss_note: form.loss_note.trim() || null };
+    const old = editingId ? deals.find((d) => d.id === editingId) : undefined;
+    return old?.loss_note ? { loss_reason: form.loss_reason, loss_note: null } : { loss_reason: form.loss_reason };
+  }
+
+  function changeStage(val: string) {
+    setForm((f) => ({ ...f, stage: val }));
+    if (valueError) setValueError(null);
+    // النقل لمرحلة خاسرة: نافذة اختيار السبب مباشرة
+    if (isLostStage(val)) { setLossError(null); setLossDialogOpen(true); }
   }
 
   async function handleSave(skipDupCheck = false) {
@@ -1379,6 +1423,16 @@ export function SalesSection({ salesType }: SalesPageProps) {
       return;
     }
     setValueError(null);
+    // البند 2: سبب الخسارة إجباري للصفقات الجديدة في المراحل الخاسرة
+    if (isLostStage(form.stage) && rulesApply(editingDeal?.created_at)) {
+      const err = reasonError(form.loss_reason, form.loss_note);
+      if (err) {
+        setLossError(err);
+        setLossDialogOpen(true);
+        return;
+      }
+    }
+    setLossError(null);
     const campaignMonth = needsCampaign ? form.campaign_month : null;
     setSaving(true);
     try {
@@ -1408,6 +1462,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
           last_contact: form.last_contact || undefined,
           callback_date: form.stage === "اعادة الاتصال في وقت اخر" && form.callback_date ? new Date(form.callback_date).toISOString() : undefined,
           close_date: form.close_date ? dateToTimestamp(form.close_date) : (isNewlyCompleted ? saudiTimestamp() : oldDeal?.close_date || undefined),
+          ...lossFields(),
           month,
           year,
         });
@@ -1423,6 +1478,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
           if ((oldDeal.assigned_rep_name || "") !== form.assigned_rep_name) changes.push(`الموكل له: ${oldDeal.assigned_rep_name || "—"} ← ${form.assigned_rep_name || "—"}`);
           if ((oldDeal.plan || "") !== (form.plan || "")) changes.push(`الباقة: ${oldDeal.plan || "—"} ← ${form.plan || "—"}`);
           if ((oldDeal.source || "") !== form.source) changes.push(`المصدر: ${oldDeal.source || "—"} ← ${form.source}`);
+          if (isLostStage(form.stage) && (oldDeal.loss_reason || "") !== (form.loss_reason || "")) changes.push(`سبب الخسارة: ${oldDeal.loss_reason || "—"} ← ${form.loss_reason || "—"}${form.loss_reason === OTHER_REASON && form.loss_note ? ` (${form.loss_note.trim()})` : ""}`);
           if ((oldDeal.campaign_month || "") !== (campaignMonth || "")) changes.push(`شهر الحملة: ${campaignMonthLabel(oldDeal.campaign_month) || "—"} ← ${campaignMonthLabel(campaignMonth) || "—"}`);
           if (changes.length > 0) {
             createFollowUpNote("deal", editingId, `📝 تحديث تلقائي:\n${changes.join("\n")}`, author).catch(console.error);
@@ -1464,6 +1520,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
           last_contact: form.last_contact || undefined,
           callback_date: form.stage === "اعادة الاتصال في وقت اخر" && form.callback_date ? new Date(form.callback_date).toISOString() : undefined,
           close_date: form.close_date ? dateToTimestamp(form.close_date) : (form.stage === "مكتملة" ? saudiTimestamp() : undefined),
+          ...lossFields(),
           cycle_days: 0,
           month,
           year,
@@ -3433,6 +3490,12 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     "ميزة ناقصة": { bar: "bg-cc-purple", dot: "bg-cc-purple" },
                     "توقيت": { bar: "bg-cc-blue", dot: "bg-cc-blue" },
                     "أخرى": { bar: "bg-muted-foreground", dot: "bg-muted-foreground" },
+                    "السعر مرتفع": { bar: "bg-cc-red", dot: "bg-cc-red" },
+                    "لا يحتاج الخدمة حالياً": { bar: "bg-cc-blue", dot: "bg-cc-blue" },
+                    "عنده نظام/منيو آخر": { bar: "bg-amber", dot: "bg-amber" },
+                    "لا يرد": { bar: "bg-orange-400", dot: "bg-orange-400" },
+                    "يريد ميزة غير موجودة": { bar: "bg-cc-purple", dot: "bg-cc-purple" },
+                    "بدون سبب (قبل التحديث)": { bar: "bg-muted-foreground/40", dot: "bg-muted-foreground/40" },
                   };
                   const defaultColor = { bar: "bg-cyan", dot: "bg-cyan" };
                   return Object.entries(lostReasons)
@@ -3460,8 +3523,28 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     });
                 })()}
               </div>
+              {lostDeals.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {([["حسب الموظف", lostByRep], ["حسب المصدر", lostBySource]] as const).map(([title, rows]) => (
+                    <div key={title}>
+                      <p className="text-xs text-muted-foreground mb-2">{title}</p>
+                      <div className="space-y-1.5">
+                        {rows.slice(0, 6).map((r) => (
+                          <div key={r.name} className="text-[12px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-foreground">{r.name}</span>
+                              <span className="shrink-0 text-muted-foreground"><span className="font-bold text-cc-red">{r.count}</span> · {r.pct}%</span>
+                            </div>
+                            {r.topReason && <p className="text-[11px] text-muted-foreground/80 truncate">أكثر سبب: {r.topReason} ({r.topPct}%)</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="mt-5 pt-4 border-t border-border space-y-3">
-                <p className="text-xs text-muted-foreground">آخر المبيعات الخاسرة</p>
+                <p className="text-xs text-muted-foreground">آخر المبيعات الخاسرة <span className="opacity-70">({lostDeals.length} — {formatMoney(totalLostValue)})</span></p>
                 {lostDeals.length === 0 ? (
                   <p className="text-xs text-muted-foreground/60 text-center py-2">لا توجد صفقات خاسرة</p>
                 ) : (
@@ -3469,7 +3552,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     <div key={d.id} className="flex items-center justify-between bg-white/[0.02] rounded-[14px] p-3 border border-cc-red/10">
                       <div>
                         <p className="text-xs font-bold text-foreground">{d.client_name}</p>
-                        <p className="text-[12px] text-muted-foreground truncate max-w-[180px]">{d.notes || d.loss_reason || ""}</p>
+                        <p className="text-[12px] text-muted-foreground truncate max-w-[180px]">{d.loss_note || d.notes || ""}</p>
                         {d.loss_reason && (
                           <span className="inline-block mt-1 text-[12px] px-2 py-0.5 rounded-full bg-cc-red/10 text-cc-red">{d.loss_reason}</span>
                         )}
@@ -3786,7 +3869,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
             {/* Stage (dropdown) */}
             <div className="grid gap-1.5">
               <Label>المرحلة</Label>
-              <Select value={form.stage} onValueChange={(val) => val && setForm({ ...form, stage: val })}>
+              <Select value={form.stage} onValueChange={(val) => val && changeStage(val)}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="اختر المرحلة" />
                 </SelectTrigger>
@@ -3799,6 +3882,19 @@ export function SalesSection({ salesType }: SalesPageProps) {
                 </SelectContent>
               </Select>
             </div>
+
+            {/* البند 2: سبب الخسارة — ملخص الاختيار مع زر تغيير */}
+            {isLostStage(form.stage) && (
+              <div className="flex items-center gap-2 rounded-md border border-cc-red/30 bg-cc-red/[0.06] px-3 py-2 text-xs">
+                <span className="text-muted-foreground">سبب الخسارة{rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null) && <span className="text-red-400"> *</span>}:</span>
+                <span className="font-bold text-foreground">
+                  {form.loss_reason ? `${form.loss_reason}${form.loss_reason === OTHER_REASON && form.loss_note ? ` — ${form.loss_note}` : ""}` : "لم يُحدد"}
+                </span>
+                <button type="button" onClick={() => { setLossError(null); setLossDialogOpen(true); }} className="mr-auto text-cyan hover:underline">
+                  {form.loss_reason ? "تغيير" : "اختر السبب"}
+                </button>
+              </div>
+            )}
 
             {/* Callback date — only when stage is "اعادة الاتصال في وقت اخر" */}
             {form.stage === "اعادة الاتصال في وقت اخر" && (
@@ -3887,6 +3983,57 @@ export function SalesSection({ salesType }: SalesPageProps) {
             </Button>
             <Button onClick={() => handleSave()} disabled={saving}>
               {saving ? "جاري الحفظ..." : editingId ? "حفظ التعديلات" : "إضافة المبيع"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── البند 2: نافذة سبب الخسارة ─── */}
+      <Dialog open={lossDialogOpen} onOpenChange={setLossDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>ليش خسرنا العميل؟</DialogTitle>
+            <DialogDescription>
+              اختر السبب الأقرب — هذا اللي يبني «تحليل المبيعات الخاسرة». لو اخترت «أخرى» اكتب السبب.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap gap-2">
+            {LOSS_REASONS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => { setForm((f) => ({ ...f, loss_reason: r })); setLossError(null); }}
+                className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  form.loss_reason === r ? "border-cc-red bg-cc-red/15 font-bold text-cc-red" : "border-border text-muted-foreground hover:border-muted-foreground"
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          {form.loss_reason === OTHER_REASON && (
+            <textarea
+              value={form.loss_note}
+              onChange={(e) => { setForm((f) => ({ ...f, loss_note: e.target.value })); setLossError(null); }}
+              placeholder="اكتب السبب بالتفصيل (إجباري مع «أخرى»)"
+              rows={2}
+              autoFocus
+              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none"
+            />
+          )}
+          {lossError && <p className="text-xs text-red-400">{lossError}</p>}
+          <DialogFooter>
+            {!rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null) && (
+              <Button variant="outline" onClick={() => setLossDialogOpen(false)}>تخطي (صفقة قديمة)</Button>
+            )}
+            <Button
+              onClick={() => {
+                const err = reasonError(form.loss_reason, form.loss_note);
+                if (err) { setLossError(err); return; }
+                setLossDialogOpen(false);
+              }}
+            >
+              تأكيد السبب
             </Button>
           </DialogFooter>
         </DialogContent>

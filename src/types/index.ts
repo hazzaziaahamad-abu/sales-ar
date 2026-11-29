@@ -20,6 +20,8 @@ export interface Deal {
   plan?: string;
   marketer_name?: string;
   loss_reason?: string;
+  /** نص سبب الخسارة عند اختيار «أخرى» */
+  loss_note?: string | null;
   /** شهر الحملة (YYYY-MM) — إلزامي في النموذج لمصدر «حملة اعلانية» */
   campaign_month?: string | null;
   category?: string;
@@ -198,6 +200,8 @@ export interface Renewal {
   payment_date?: string | null;
   status: string;
   cancel_reason?: string;
+  /** نص سبب الإلغاء عند اختيار «أخرى» */
+  cancel_note?: string | null;
   assigned_rep?: string;
   notes?: string;
   sales_type?: "office" | "support";
