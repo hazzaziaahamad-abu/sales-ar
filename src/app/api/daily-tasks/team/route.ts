@@ -29,5 +29,6 @@ export async function GET(req: NextRequest) {
   const members = [...new Set(all.map((m) => m.name))];
   // للمدير: معرّف كل موظف — لفتح «يومي» حقه للعرض من «الفريق اليوم»
   const people = access.isManager ? [...new Map(all.map((m) => [m.user_id, { user_id: m.user_id, name: m.name }])).values()] : [];
-  return NextResponse.json({ orgId: access.orgId, date, from, plans: plansRes.data ?? [], members, people });
+  // البند 7: أيام العمل والشفتات — لحساب «آخر يوم عمل» لكل موظف بدل «أمس»
+  return NextResponse.json({ orgId: access.orgId, date, from, plans: plansRes.data ?? [], members, people, workDays: settings.workDays, shifts: settings.shifts });
 }

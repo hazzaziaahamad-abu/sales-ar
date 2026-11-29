@@ -75,6 +75,13 @@ export function riyadhPeriod(d = new Date()): string {
 }
 const dow = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
 
+/**
+ * أيام العمل الفعلية لحساب «آخر يوم عمل»: لو الإعداد كل الأيام السبعة (الافتراضي/غير مضبوط)
+ * نستثني الجمعة — نفس قاعدة لوحة الأسبوع.
+ */
+export const effectiveWorkDays = (days?: number[] | null) =>
+  !days?.length || days.length === 7 ? [0, 1, 2, 3, 4, 6] : days;
+
 /** آخر يوم عمل قبل التاريخ حسب أيام العمل (السبت ← الخميس لو الجمعة إجازة). */
 export function prevWorkday(ymd: string, workDays: number[]): string {
   const days = workDays.length ? workDays : [0, 1, 2, 3, 4, 5, 6];
