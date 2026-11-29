@@ -21,6 +21,7 @@ import {
   saveUploadRecord,
   fetchDealPhones,
   fetchRenewalPhones,
+  fetchRenewalIdsWithNotes,
   type DealPhoneRow,
   type RenewalPhoneRow,
 } from "@/lib/supabase/db";
@@ -631,7 +632,7 @@ export default function RenewalsPage() {
   }, [renewals, analyticsBase, rv]);
 
   /* ─── Achievement Summary (filtered by period) ─── */
-  const achievementSummary = useMemo(() => {
+  const summaryBounds = useMemo(() => {
     const now = new Date();
     let startDate: Date;
     let endDate = new Date(now);
@@ -663,6 +664,22 @@ export default function RenewalsPage() {
       if (customRange.to) endDate = new Date(customRange.to + "T23:59:59");
     }
 
+    return { startDate, endDate };
+  }, [summaryPeriod, customRange]);
+
+  // البند 8: «تم التواصل» = أي ملاحظة في سجل المتابعة على تجديد خلال الفترة (مو الحالة الحالية)
+  const [contactedRenewalIds, setContactedRenewalIds] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const { startDate, endDate } = summaryBounds;
+    fetchRenewalIdsWithNotes(startDate.toISOString(), endDate.toISOString())
+      .then((ids) => { if (alive) setContactedRenewalIds(ids); })
+      .catch(() => { if (alive) setContactedRenewalIds(null); });
+    return () => { alive = false; };
+  }, [summaryBounds, renewals.length]);
+
+  const achievementSummary = useMemo(() => {
+    const { startDate, endDate } = summaryBounds;
     // Filter renewals by period:
     // - Completed: use payment_date (actual payment) or updated_at as fallback
     // - Contacted (جاري المتابعة / انتظار الدفع): use updated_at (when team contacted)
@@ -682,7 +699,11 @@ export default function RenewalsPage() {
 
     const completed = periodRenewals.filter(r => r.status === "مكتمل");
     const cancelled = periodRenewals.filter(r => r.status === "ملغي بسبب");
-    const contacted = periodRenewals.filter(r => r.status === "جاري المتابعة" || r.status === "انتظار الدفع");
+    // تواصل = له ملاحظة في سجل المتابعة خلال الفترة (أي تجديد، حتى لو موعده خارج الفترة).
+    // لين تتحمّل الملاحظات نرجع للطريقة القديمة (حالة «جاري المتابعة/انتظار الدفع»).
+    const contacted = contactedRenewalIds
+      ? renewals.filter(r => contactedRenewalIds.has(r.id))
+      : periodRenewals.filter(r => r.status === "جاري المتابعة" || r.status === "انتظار الدفع");
     const completedRevenue = completed.reduce((s, r) => s + rv(r), 0);
     const lostRevenue = cancelled.reduce((s, r) => s + rv(r), 0);
     const avgDealValue = completed.length > 0 ? Math.round(completedRevenue / completed.length) : 0;
@@ -740,7 +761,7 @@ export default function RenewalsPage() {
       contactedIds: new Set(contacted.map(r => r.id)),
       allPeriodIds: new Set(periodRenewals.map(r => r.id)),
     };
-  }, [renewals, summaryPeriod, customRange, rv]);
+  }, [renewals, summaryBounds, contactedRenewalIds, rv]);
 
   // Apply summary filter if active (overrides base filter to show matching renewals)
   const filteredRenewals_summary = summaryFilter

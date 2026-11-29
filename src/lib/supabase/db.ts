@@ -545,6 +545,31 @@ export async function fetchDeals(salesType?: "office" | "support"): Promise<Deal
   return rows.map((d) => ({ ...d, cycle_days: computeCycleDays(d as { created_at?: string; close_date?: string }) })) as Deal[];
 }
 
+/**
+ * البند 8: معرّفات التجديدات اللي لها ملاحظة في سجل المتابعة خلال الفترة (= «تم التواصل»).
+ * نستثني ملاحظات «النظام» الآلية فقط.
+ */
+export async function fetchRenewalIdsWithNotes(fromIso: string, toIso: string): Promise<Set<string>> {
+  const supabase = createClient();
+  const ids = new Set<string>();
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("follow_up_notes")
+      .select("entity_id, author_name")
+      .eq("org_id", getOrgId())
+      .eq("entity_type", "renewal")
+      .gte("created_at", fromIso)
+      .lte("created_at", toIso)
+      .order("created_at", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const r of data ?? []) if ((r.author_name || "") !== "النظام") ids.add(r.entity_id as string);
+    if (!data || data.length < PAGE) break;
+  }
+  return ids;
+}
+
 /** خفيف: جوالات كل تجديدات المنظمة — لفحص «الرقم مسجل مسبقاً» (البند 3). */
 export type RenewalPhoneRow = Pick<Renewal, "id" | "customer_name" | "customer_phone" | "client_code" | "status" | "assigned_rep" | "renewal_date">;
 export async function fetchRenewalPhones(): Promise<RenewalPhoneRow[]> {
