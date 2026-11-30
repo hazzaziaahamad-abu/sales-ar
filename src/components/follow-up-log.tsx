@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { Employee, FollowUpNote } from "@/types";
-import { fetchFollowUpNotes, createFollowUpNote, updateFollowUpNote, deleteFollowUpNote, fetchEmployees, fetchUserProfiles, createMentionNotification, createReminder, fetchUpcomingReminders, dismissReminder, fetchDecisionManagers, DECISION_TYPES } from "@/lib/supabase/db";
+import { fetchFollowUpNotes, createFollowUpNote, updateFollowUpNote, deleteFollowUpNote, fetchEmployees, fetchUserProfiles, createMentionNotification, createReminder, fetchUpcomingReminders, dismissReminder } from "@/lib/supabase/db";
 import type { Reminder } from "@/lib/supabase/db";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -45,12 +45,6 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
   const [mentionStart, setMentionStart] = useState(-1);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  /* البند 10: «🔔 يحتاج قرار المدير» */
-  const [decisionOn, setDecisionOn] = useState(false);
-  const [decisionType, setDecisionType] = useState<string>("");
-  const [decisionError, setDecisionError] = useState<string | null>(null);
-  const [managers, setManagers] = useState<string[]>([]);
-
   /* Reminder state */
   const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [reminderDate, setReminderDate] = useState("");
@@ -66,9 +60,7 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
       fetchEmployees(),
       fetchUpcomingReminders(),
       fetchUserProfiles(),
-      fetchDecisionManagers().catch(() => [] as string[]),
-    ]).then(([n, e, r, profiles, mgrs]) => {
-      setManagers(mgrs as string[]);
+    ]).then(([n, e, r, profiles]) => {
       setNotes(n);
       setEmployees(e as Employee[]);
       setReminders((r as Reminder[]).filter((rem) => rem.entity_id === entityId));
@@ -148,31 +140,25 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
 
   async function handleAdd() {
     if (!newNote.trim()) return;
-    if (decisionOn && !decisionType) { setDecisionError("اختر نوع القرار المطلوب"); return; }
-    setDecisionError(null);
     setSaving(true);
     try {
       const authorName = user?.name || user?.email || "مستخدم";
-      const dType = decisionOn ? decisionType : null;
-      const created = await createFollowUpNote(entityType, entityId, newNote.trim(), authorName, dType);
+      const created = await createFollowUpNote(entityType, entityId, newNote.trim(), authorName);
       setNotes((prev) => [created, ...prev]);
 
       const mentionedNames = extractMentions(newNote);
+      console.log("[mention] extracted names:", mentionedNames, "from mention list:", mentionNames);
       const notified = new Set<string>();
-      // «يحتاج قرار»: المدير المذكور بالاسم، وإلا كل مدراء المنشنات
-      const mentionedManagers = mentionedNames.filter((n) => managers.includes(n.trim()));
-      const decisionTo = dType ? (mentionedManagers.length ? mentionedManagers : managers) : [];
-      for (const name of [...new Set([...mentionedNames, ...decisionTo])]) {
+      for (const name of mentionedNames) {
         if (name === authorName) continue; // no self-notification
         if (notified.has(name)) continue;  // no duplicates in same message
         notified.add(name);
-        createMentionNotification(created.id, entityType, entityId, entityName, name, authorName, newNote.trim(), decisionTo.includes(name) ? dType : null)
+        createMentionNotification(created.id, entityType, entityId, entityName, name, authorName, newNote.trim())
+          .then(() => console.log("[mention] notification created for:", name))
           .catch((err) => console.error("[mention] FAILED to create notification for:", name, err));
       }
 
       setNewNote("");
-      setDecisionOn(false);
-      setDecisionType("");
     } catch (err) {
       console.error(err);
     } finally {
@@ -359,26 +345,6 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
               </div>
             </div>
 
-            {/* البند 10: يحتاج قرار المدير */}
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => { setDecisionOn((v) => !v); setDecisionError(null); }}
-                className={`rounded-md border px-2 py-1 text-xs font-bold transition-colors ${decisionOn ? "border-red-500/60 bg-red-500/15 text-red-400" : "border-border text-muted-foreground hover:text-foreground"}`}
-                title="الملاحظة تطلع للمدير في تبويب «تحتاج قرار» بدل التحديثات"
-              >
-                🔔 يحتاج قرار المدير
-              </button>
-              {decisionOn && DECISION_TYPES.map((t) => (
-                <button key={t} type="button" onClick={() => { setDecisionType(t); setDecisionError(null); }}
-                  className={`rounded-full border px-2 py-0.5 text-[11px] ${decisionType === t ? "border-red-500 bg-red-500/15 text-red-300" : "border-border text-muted-foreground"}`}>
-                  {t}
-                </button>
-              ))}
-              {decisionOn && <span className="text-[11px] text-muted-foreground">اكتب المطلوب بوضوح (مثال: خصم ١٠٪ لأنه يدفع سنوي)</span>}
-              {decisionError && <span className="text-[11px] text-red-400">{decisionError}</span>}
-            </div>
-
             {/* Reminder picker */}
             {showReminderPicker && (
               <div className="mt-2 p-3 rounded-lg border border-cc-purple/30 bg-cc-purple/5 space-y-2">
@@ -459,12 +425,6 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
                       <span className="text-xs font-bold text-cyan">{n.author_name}</span>
                       {n.edited_at && (
                         <span className="text-[12px] text-amber/70">(معدّل بواسطة {n.edited_by})</span>
-                      )}
-                      {n.decision_status === "pending" && (
-                        <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-bold text-red-400">🔔 يحتاج قرار{n.decision_type ? `: ${n.decision_type}` : ""}</span>
-                      )}
-                      {n.decision_status === "decided" && (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-400" title={n.decision_text ?? ""}>✅ تم القرار{n.decided_by ? ` — ${n.decided_by}` : ""}</span>
                       )}
                     </div>
                     <div className="flex items-center gap-1">

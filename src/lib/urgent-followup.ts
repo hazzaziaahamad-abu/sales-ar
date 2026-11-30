@@ -8,7 +8,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { getOrgId, URGENT_FOLLOWUP_STAGES, URGENT_ADMIN_DAYS, urgentSinceFilter } from "@/lib/supabase/db";
-import { VALUE_REQUIRED_STAGES } from "@/lib/deal-rules";
 import type { Deal } from "@/types";
 
 export { URGENT_FOLLOWUP_STAGES, URGENT_ADMIN_DAYS };
@@ -148,25 +147,4 @@ export function summarizeByRep(items: UrgentDeal[]) {
     m.set(rep, row);
   }
   return [...m.values()].sort((a, b) => b.stale - a.stale || b.total - a.total);
-}
-
-/**
- * عدد «صفقات متقدمة بدون قيمة» (تفاوض وما بعدها بدون باقة أو بقيمة 0) — لعدّاد «هام جداً للمتابعة اليومية».
- * نفس نطاق البانر: موظف واحد أو القسم كامل للمدير.
- */
-export async function countAdvancedWithoutValue(opts?: { repName?: string; salesType?: "office" | "support" }): Promise<number> {
-  const supabase = createClient();
-  const orgId = getOrgId();
-  let query = supabase
-    .from("deals")
-    .select("id", { count: "exact", head: true })
-    .eq("org_id", orgId)
-    .in("stage", [...VALUE_REQUIRED_STAGES])
-    .or("deal_value.is.null,deal_value.lte.0,plan.is.null,plan.eq.");
-  if (opts?.repName) query = query.eq("assigned_rep_name", opts.repName.trim());
-  const merged = opts?.salesType === "office" && isSupportSalesMerged(orgId);
-  if (opts?.salesType && !merged) query = query.eq("sales_type", opts.salesType);
-  const { count, error } = await query;
-  if (error) throw error;
-  return count ?? 0;
 }

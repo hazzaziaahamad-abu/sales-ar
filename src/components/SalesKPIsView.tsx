@@ -1,6 +1,5 @@
 "use client";
 
-import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
 import { useMemo } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -44,8 +43,8 @@ interface SalesKPIsViewProps {
   lostDeals: LostDeal[];
 }
 
-/* ─── KPI Targets ─── (الأهداف المشتركة تُقرأ من «مركز مهام اليوم ← الأهداف» داخل المكوّن) */
-const BASE_KPI_TARGETS = {
+/* ─── KPI Targets ─── */
+const KPI_TARGETS = {
   leadSpeed: 5,
   winRate: 35,
   demoConv: 60,
@@ -117,8 +116,6 @@ function ProgressBar6({ pct, color }: { pct: number; color: string }) {
 }
 
 export default function SalesKPIsView({ deals, lostDeals }: SalesKPIsViewProps) {
-  const kt = useSalesKpiTargets();
-  const KPI_TARGETS = { ...BASE_KPI_TARGETS, avgCycle: kt.avg_cycle_days, pipelineValue: kt.pipeline_value, avgDealValue: kt.avg_deal_value, renewalRate: kt.renewal_rate };
   const metrics = useMemo(() => {
     const activeDeals = deals;
     const closedDeals = activeDeals.filter(d => d.stage === "مكتملة" || d.stage === "إغلاق");
@@ -322,11 +319,11 @@ export default function SalesKPIsView({ deals, lostDeals }: SalesKPIsViewProps) 
             <tbody>
               {[
                 { label: "تحويل Demo من SQL", desc: "% العملاء المؤهلين الذين وصلوا لمرحلة العرض", actual: metrics.demoConv, target: KPI_TARGETS.demoConv, unit: "%" },
-                { label: "متوسط دورة المبيعات", desc: `الهدف: إغلاق الصفقة خلال أقل من ${KPI_TARGETS.avgCycle} يوماً`, actual: metrics.avgCycle, target: KPI_TARGETS.avgCycle, unit: " يوم", inverse: true },
+                { label: "متوسط دورة المبيعات", desc: "الهدف: إغلاق الصفقة خلال أقل من 14 يوماً", actual: metrics.avgCycle, target: KPI_TARGETS.avgCycle, unit: " يوم", inverse: true },
                 { label: "متوسط قيمة الصفقة", desc: "متوسط القيمة المالية لكل صفقة", actual: metrics.avgDealVal, target: KPI_TARGETS.avgDealValue, unit: "", isMoney: true },
                 { label: "قيمة خط المبيعات", desc: "إجمالي قيمة الصفقات في المراحل النشطة", actual: metrics.pipeline, target: KPI_TARGETS.pipelineValue, unit: "", isMoney: true },
                 { label: "Lead Speed", desc: "< 5 دقائق", actual: -1, target: KPI_TARGETS.leadSpeed, unit: " دقائق", fixed: true, fixedDisplay: "< 5 دقائق" },
-                { label: "معدل التجديد", desc: `هدف: ${KPI_TARGETS.renewalRate}%`, actual: -1, target: KPI_TARGETS.renewalRate, unit: "%", fixed: true, fixedDisplay: `هدف: ${KPI_TARGETS.renewalRate}%` },
+                { label: "معدل التجديد", desc: "هدف: 85%", actual: -1, target: KPI_TARGETS.renewalRate, unit: "%", fixed: true, fixedDisplay: "هدف: 85%" },
               ].map((row, i) => {
                 const isFixed = "fixed" in row && row.fixed;
                 const st = isFixed ? { label: "—", color: T.mid } : statusBadge(row.actual, row.target, "inverse" in row && row.inverse);

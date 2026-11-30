@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getDailyAccess, loadBaselines, loadSettings, saveSetting } from "@/lib/daily-tasks/server";
-import { parseShiftConfig } from "@/lib/shifts";
-import { DEPARTMENTS, SETTING_KEYS, prevWorkday, riyadhDate, riyadhPeriod, type Department, type DeptMembers } from "@/lib/daily-tasks/shared";
+import { DEPARTMENTS, SETTING_KEYS, riyadhDate, riyadhPeriod, type Department, type DeptMembers } from "@/lib/daily-tasks/shared";
 
 export const runtime = "nodejs";
 
@@ -13,19 +12,11 @@ export async function GET(req: NextRequest) {
   if (!access.isManager) return NextResponse.json({ error: "للمدير فقط" }, { status: 403 });
 
   const period = riyadhPeriod();
-  const today = riyadhDate();
-  const settings = await loadSettings(access.orgId);
-  const lastWorkday = prevWorkday(today, settings.workDays);
   const qd = req.nextUrl.searchParams.get("date");
-  // البند 5: بدون تاريخ → اليوم لو فيه تقارير منتهية، وإلا آخر يوم عمل (عشان المدير يشوف تقارير منتهية الصبح)
-  let date = qd && /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : today;
-  if (!qd) {
-    const { count } = await supabaseAdmin.from("rep_daily_plans").select("id", { count: "exact", head: true })
-      .eq("org_id", access.orgId).eq("plan_date", today).not("finished_at", "is", null);
-    if (!count) date = lastWorkday;
-  }
+  const date = qd && /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : riyadhDate();
 
-  const [baselines, targetsRes, usersRes, plansRes] = await Promise.all([
+  const [settings, baselines, targetsRes, usersRes, plansRes] = await Promise.all([
+    loadSettings(access.orgId),
     loadBaselines(access.orgId, period, true),
     supabaseAdmin.from("dept_targets").select("*").eq("org_id", access.orgId).eq("period", period),
     supabaseAdmin.from("user_profiles").select("id, name").eq("org_id", access.orgId).eq("is_active", true).order("name"),
@@ -33,7 +24,7 @@ export async function GET(req: NextRequest) {
   ]);
 
   return NextResponse.json({
-    period, date, today, lastWorkday, settings, baselines,
+    period, date, settings, baselines,
     targets: targetsRes.data ?? [],
     users: usersRes.data ?? [],
     plans: plansRes.data ?? [],
@@ -73,11 +64,6 @@ export async function POST(req: NextRequest) {
           out[d] = { prospect: Math.round(num(a.prospect, 0, 1000) ?? 0), meetings: Math.round(num(a.meetings, 0, 100) ?? 0) };
         }
         await saveSetting(access.orgId, SETTING_KEYS.activity, out);
-      }
-      // البند 6: أوقات الشفت (افتراضي + استثناء لكل موظف بالاسم) وحدود الفجوة
-      if (s.shifts && typeof s.shifts === "object") {
-        const cfg = parseShiftConfig(s.shifts);
-        await saveSetting(access.orgId, SETTING_KEYS.shifts, cfg);
       }
       if (s.members && typeof s.members === "object") {
         const { data: users } = await supabaseAdmin.from("user_profiles").select("id, name").eq("org_id", access.orgId);

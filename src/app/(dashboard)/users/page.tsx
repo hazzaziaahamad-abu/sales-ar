@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
-import { Shield, Plus, Pencil, Trash2, ChevronDown, Link2, Share2, MessageCircle, Mail, Copy, Check, LogIn, Power, Eye as EyeIcon } from "lucide-react";
+import { Shield, Plus, Pencil, Trash2, ChevronDown, Link2, Share2, MessageCircle, Mail, Copy, Check, LogIn, Power } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,8 +43,6 @@ interface UserProfile {
   is_super_admin: boolean;
   extra_org_ids?: string[] | null;
   is_active?: boolean | null;
-  /** البند 12: «مشرف — قراءة فقط» */
-  is_read_only?: boolean | null;
   roles: { id: string; name: string; slug: string; allowed_pages: string[] };
   organizations: { name: string; name_ar: string };
 }
@@ -215,21 +213,6 @@ export default function UsersPage() {
     setTogglingId(null);
   }
 
-  // البند 12: تحويل الحساب إلى «مشرف — قراءة فقط» (أو إرجاعه عادي)
-  async function toggleReadOnly(u: UserProfile) {
-    const next = !u.is_read_only;
-    if (next && !window.confirm(`تحويل ${u.name} إلى «مشرف — قراءة فقط»؟ يشوف الصفحات المسموحة له بدون أي صلاحية تعديل.`)) return;
-    setTogglingId(u.id);
-    const res = await fetch(`/api/users/${u.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ is_read_only: next }),
-    });
-    if (res.ok) fetchData();
-    else window.alert((await res.json().catch(() => ({}))).error || "تعذّر تغيير نوع الحساب");
-    setTogglingId(null);
-  }
-
   async function handleDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -302,9 +285,6 @@ export default function UsersPage() {
                         {u.is_active === false && (
                           <Badge variant="outline" className="text-[12px] border-red-500/30 text-red-400">موقوف</Badge>
                         )}
-                        {u.is_read_only && (
-                          <Badge variant="outline" className="text-[12px] border-sky-500/30 text-sky-400">مشرف — قراءة فقط</Badge>
-                        )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                         <span className="text-[13px] text-muted-foreground">{u.email}</span>
@@ -374,17 +354,6 @@ export default function UsersPage() {
                           onClick={(e) => { e.stopPropagation(); toggleActive(u); }}
                         >
                           <Power className={cn("w-3.5 h-3.5", u.is_active === false ? "text-emerald-400" : "text-red-400")} />
-                        </Button>
-                      )}
-                      {u.id !== user?.id && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={togglingId === u.id}
-                          title={u.is_read_only ? "إرجاع الحساب عادي (يقدر يعدّل)" : "تحويل إلى مشرف — قراءة فقط"}
-                          onClick={(e) => { e.stopPropagation(); toggleReadOnly(u); }}
-                        >
-                          <EyeIcon className={cn("w-3.5 h-3.5", u.is_read_only ? "text-sky-400" : "text-muted-foreground")} />
                         </Button>
                       )}
                       <Button variant="ghost" size="icon-sm" onClick={(e) => { e.stopPropagation(); openDialog(u); }}>
