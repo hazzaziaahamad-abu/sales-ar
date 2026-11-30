@@ -210,10 +210,24 @@ const EMPTY_FORM = {
   callback_date: "",
   close_date: "",
   loss_reason: "",
+  loss_note: "",
 };
 
-/** المراحل اللي تتطلب كتابة السبب عند اختيارها */
+/** المراحل اللي تتطلب اختيار السبب عند تحديدها */
 const REASON_REQUIRED_STAGES = ["غير مهتم", "غير متجاوب", "مرفوض مع سبب"];
+/** أسباب الخسارة المحددة — «أخرى» تتطلب كتابة السبب */
+const OTHER_REASON = "أخرى";
+const LOSS_REASONS = [
+  "السعر مرتفع",
+  "لا يحتاج الخدمة حالياً",
+  "عنده نظام/منيو آخر",
+  "لا يرد",
+  "المحل مغلق/لم يفتح بعد",
+  "رقم خطأ",
+  "يريد ميزة غير موجودة",
+  "قرار عند شخص آخر",
+  OTHER_REASON,
+];
 
 export interface SalesPageProps {
   salesType: "office" | "support";
@@ -1312,11 +1326,19 @@ export function SalesSection({ salesType }: SalesPageProps) {
       last_contact: deal.last_contact || deal.deal_date || todayLocal(),
       callback_date: deal.callback_date ? deal.callback_date.slice(0, 16) : "",
       close_date: deal.close_date ? deal.close_date.slice(0, 10) : "",
-      loss_reason: deal.loss_reason || "",
+      // سبب قديم مكتوب نصاً (مو من القائمة) يظهر تحت «أخرى» بنصّه
+      loss_reason: deal.loss_reason ? (LOSS_REASONS.includes(deal.loss_reason) ? deal.loss_reason : OTHER_REASON) : "",
+      loss_note: deal.loss_note || (deal.loss_reason && !LOSS_REASONS.includes(deal.loss_reason) ? deal.loss_reason : ""),
     });
     setCampaignError(false);
     setReasonError(false);
     setModalOpen(true);
+  }
+
+  /** حقول السبب للحفظ — للمراحل الثلاث فقط ولو انختار سبب */
+  function lossFields(): { loss_reason?: string; loss_note?: string | null } {
+    if (!REASON_REQUIRED_STAGES.includes(form.stage) || !form.loss_reason) return {};
+    return { loss_reason: form.loss_reason, loss_note: form.loss_reason === OTHER_REASON ? form.loss_note.trim() || null : null };
   }
 
   async function handleSave(skipDupCheck = false) {
@@ -1340,7 +1362,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
     // (عند إضافة صفقة جديدة بهالمراحل، أو تغيير المرحلة لها — تعديل صفقة قديمة على نفس مرحلتها ما يتأثر)
     const prevStage = editingId ? deals.find((d) => d.id === editingId)?.stage : undefined;
     const needsReason = REASON_REQUIRED_STAGES.includes(form.stage) && prevStage !== form.stage;
-    if (needsReason && !form.loss_reason.trim()) {
+    if (needsReason && (!form.loss_reason || (form.loss_reason === OTHER_REASON && !form.loss_note.trim()))) {
       setReasonError(true);
       document.getElementById("deal-loss-reason")?.focus();
       return;
@@ -1375,7 +1397,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
           last_contact: form.last_contact || undefined,
           callback_date: form.stage === "اعادة الاتصال في وقت اخر" && form.callback_date ? new Date(form.callback_date).toISOString() : undefined,
           close_date: form.close_date ? dateToTimestamp(form.close_date) : (isNewlyCompleted ? saudiTimestamp() : oldDeal?.close_date || undefined),
-          ...(REASON_REQUIRED_STAGES.includes(form.stage) && form.loss_reason.trim() ? { loss_reason: form.loss_reason.trim() } : {}),
+          ...lossFields(),
           month,
           year,
         });
@@ -1390,7 +1412,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
           if (oldDeal.probability !== form.probability) changes.push(`الاحتمالية: ${oldDeal.probability}% ← ${form.probability}%`);
           if ((oldDeal.assigned_rep_name || "") !== form.assigned_rep_name) changes.push(`الموكل له: ${oldDeal.assigned_rep_name || "—"} ← ${form.assigned_rep_name || "—"}`);
           if ((oldDeal.plan || "") !== (form.plan || "")) changes.push(`الباقة: ${oldDeal.plan || "—"} ← ${form.plan || "—"}`);
-          if (REASON_REQUIRED_STAGES.includes(form.stage) && (oldDeal.loss_reason || "") !== form.loss_reason.trim() && form.loss_reason.trim()) changes.push(`السبب: ${form.loss_reason.trim()}`);
+          if (REASON_REQUIRED_STAGES.includes(form.stage) && form.loss_reason && ((oldDeal.loss_reason || "") !== form.loss_reason || (oldDeal.loss_note || "") !== (form.loss_reason === OTHER_REASON ? form.loss_note.trim() : ""))) {
+            changes.push(`السبب: ${form.loss_reason}${form.loss_reason === OTHER_REASON && form.loss_note.trim() ? ` — ${form.loss_note.trim()}` : ""}`);
+          }
           if ((oldDeal.source || "") !== form.source) changes.push(`المصدر: ${oldDeal.source || "—"} ← ${form.source}`);
           if ((oldDeal.campaign_month || "") !== (campaignMonth || "")) changes.push(`شهر الحملة: ${campaignMonthLabel(oldDeal.campaign_month) || "—"} ← ${campaignMonthLabel(campaignMonth) || "—"}`);
           if (changes.length > 0) {
@@ -1433,7 +1457,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
           last_contact: form.last_contact || undefined,
           callback_date: form.stage === "اعادة الاتصال في وقت اخر" && form.callback_date ? new Date(form.callback_date).toISOString() : undefined,
           close_date: form.close_date ? dateToTimestamp(form.close_date) : (form.stage === "مكتملة" ? saudiTimestamp() : undefined),
-          ...(REASON_REQUIRED_STAGES.includes(form.stage) && form.loss_reason.trim() ? { loss_reason: form.loss_reason.trim() } : {}),
+          ...lossFields(),
           cycle_days: 0,
           month,
           year,
@@ -3418,7 +3442,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     <div key={d.id} className="flex items-center justify-between bg-white/[0.02] rounded-[14px] p-3 border border-cc-red/10">
                       <div>
                         <p className="text-xs font-bold text-foreground">{d.client_name}</p>
-                        <p className="text-[12px] text-muted-foreground truncate max-w-[180px]">{d.notes || d.loss_reason || ""}</p>
+                        <p className="text-[12px] text-muted-foreground truncate max-w-[180px]">{d.loss_note || d.notes || ""}</p>
                         {d.loss_reason && (
                           <span className="inline-block mt-1 text-[12px] px-2 py-0.5 rounded-full bg-cc-red/10 text-cc-red">{d.loss_reason}</span>
                         )}
@@ -3752,17 +3776,35 @@ export function SalesSection({ salesType }: SalesPageProps) {
             {/* السبب — إجباري لـ«غير مهتم» و«غير متجاوب» و«مرفوض مع سبب» */}
             {REASON_REQUIRED_STAGES.includes(form.stage) && (
               <div className="grid gap-1.5">
-                <Label htmlFor="deal-loss-reason">السبب <span className="text-red-400">*</span></Label>
-                <textarea
-                  id="deal-loss-reason"
-                  value={form.loss_reason}
-                  onChange={(e) => { setForm({ ...form, loss_reason: e.target.value }); if (e.target.value.trim()) setReasonError(false); }}
-                  placeholder={form.stage === "غير متجاوب" ? "مثال: اتصلت ٣ مرات وأرسلت واتساب بدون رد" : "مثال: السعر مرتفع عليه / عنده نظام ثاني"}
-                  rows={2}
-                  className={`flex w-full rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none ${reasonError ? "border-red-500" : "border-input"}`}
-                />
+                <Label>السبب <span className="text-red-400">*</span></Label>
+                <div id="deal-loss-reason" tabIndex={-1} className={`flex flex-wrap gap-2 rounded-md p-1 ${reasonError && !form.loss_reason ? "ring-1 ring-red-500" : ""}`}>
+                  {LOSS_REASONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => { setForm({ ...form, loss_reason: r }); if (r !== OTHER_REASON || form.loss_note.trim()) setReasonError(false); }}
+                      className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                        form.loss_reason === r ? "border-cc-red bg-cc-red/15 font-bold text-cc-red" : "border-border text-muted-foreground hover:border-muted-foreground"
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                {form.loss_reason === OTHER_REASON && (
+                  <textarea
+                    value={form.loss_note}
+                    onChange={(e) => { setForm({ ...form, loss_note: e.target.value }); if (e.target.value.trim()) setReasonError(false); }}
+                    placeholder="اكتب السبب بالتفصيل (إجباري مع «أخرى»)"
+                    rows={2}
+                    autoFocus
+                    className={`flex w-full rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none ${reasonError ? "border-red-500" : "border-input"}`}
+                  />
+                )}
                 <p className={`text-[11px] ${reasonError ? "text-red-400" : "text-muted-foreground"}`}>
-                  {reasonError ? `اكتب سبب «${form.stage}» قبل الحفظ` : `اكتب ليش العميل «${form.stage}» — إجباري`}
+                  {reasonError
+                    ? (form.loss_reason === OTHER_REASON ? "اخترت «أخرى» — اكتب السبب قبل الحفظ" : `اختر سبب «${form.stage}» قبل الحفظ`)
+                    : `اختر ليش العميل «${form.stage}» — إجباري`}
                 </p>
               </div>
             )}
