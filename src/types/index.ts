@@ -20,6 +20,8 @@ export interface Deal {
   plan?: string;
   marketer_name?: string;
   loss_reason?: string;
+  /** نص السبب لما يكون «أخرى» */
+  loss_note?: string | null;
   /** شهر الحملة (YYYY-MM) — إلزامي في النموذج لمصدر «حملة اعلانية» */
   campaign_month?: string | null;
   category?: string;
