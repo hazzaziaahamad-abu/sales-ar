@@ -9,15 +9,6 @@ import { UserCog, LogOut } from "lucide-react";
  */
 export function ImpersonationBanner() {
   const { isImpersonating, user, realUser, stopImpersonating } = useAuth();
-  // البند 12: حساب المشرف — شريط ثابت يوضّح إن الحساب للعرض فقط
-  if (!isImpersonating && realUser?.isReadOnly) {
-    return (
-      <div className="sticky top-0 z-50 flex items-center justify-center gap-1.5 bg-sky-500 px-4 py-1.5 text-center text-[12px] sm:text-sm font-bold text-black">
-        <UserCog className="w-4 h-4" />
-        حساب مشرف — قراءة فقط: تقدر تشوف كل الصفحات المسموحة، والتعديل معطّل
-      </div>
-    );
-  }
   if (!isImpersonating || !user) return null;
 
   return (

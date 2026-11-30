@@ -37,16 +37,6 @@ export function DailyReportView({ plan, showName = false }: { plan: DailyPlan; s
         <Line key={d} k={`· ${DEPT_LABEL[d as Department]}`} v={`${n(v!.done)} من ${n(v!.total)}`} />
       ))}
       <Line k="الأولويات الثلاث" v={`${n(r.priorities_done)} من ${n(r.priorities_total)}`} />
-      {(plan.priorities ?? []).some((p) => typeof p.done === "boolean") && (
-        <ul className="space-y-0.5 py-1 text-xs">
-          {plan.priorities.map((p) => (
-            <li key={p.key} className="flex gap-1.5">
-              <span className={p.done ? "text-emerald-400" : "text-red-400"}>{p.done ? "✓" : "✗"}</span>
-              <span className="min-w-0">{p.title}{!p.done && p.reason ? <span className="text-amber-400"> — {p.reason}</span> : null}</span>
-            </li>
-          ))}
-        </ul>
-      )}
       <Line k="المهام المضافة" v={`${n(r.extras_done)} من ${n(r.extras_total)}`} />
       {plan.departments.includes("office") && <Line k="الاستهداف" v={`${n(r.prospect_added)} رقم جديد`} />}
       <Line k="الاجتماعات" v={`${n(r.meetings_held)} منفذ · ${n(r.meetings_booked)} حُجز`} />

@@ -56,7 +56,6 @@ import {
   Sun,
   BellRing,
   AtSign,
-  FileSearch,
   Presentation,
   Flower2,
   PenTool,
@@ -65,7 +64,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
-import { countPendingDeals, countUrgentFollowupDeals, fetchMentionNotifications, countPendingDecisions, URGENT_ADMIN_DAYS } from "@/lib/supabase/db";
+import { countPendingDeals, countUrgentFollowupDeals, fetchMentionNotifications, URGENT_ADMIN_DAYS } from "@/lib/supabase/db";
 import { isMentionsManager, MENTIONS_UPDATED_EVENT } from "@/components/mentions/mention-alert-banner";
 import { useWorkClock } from "@/components/work/work-clock";
 import { fmtDuration } from "@/lib/work-hours";
@@ -80,8 +79,6 @@ export const NAV_ITEMS = [
   { label: "مركز مهام اليوم", href: "/daily-tasks", slug: "daily-tasks", icon: ClipboardList, color: "cyan", group: "عام", dailyManager: true },
   // للمدير فقط — بدل بانر المنشنات أعلى الصفحة
   { label: "منشناتي", href: "/mentions", slug: "mentions", icon: AtSign, color: "amber", group: "عام", managerOnly: true },
-  // البند 3: مراجعة السجلات القديمة اللي اسمها رقم (قائمة فقط)
-  { label: "مراجعة البيانات", href: "/data-review", slug: "data-review", icon: FileSearch, color: "amber", group: "عام", managerOnly: true },
   { label: "نظرة عامة", href: "/dashboard", slug: "dashboard", icon: LayoutDashboard, color: "cyan", group: "عام" },
   { label: "غرفة العمليات", href: "/operations", slug: "operations", icon: BrainCircuit, color: "violet", group: "عام" },
   // مخفية — استُبدلت بـ«بوصلة اليوم» في السكرتير التنفيذي (نظام موجّه للنتائج)
@@ -214,11 +211,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const userName = user?.name;
   useEffect(() => {
     if (!isManager || !userName) return;
-    // البند 10: العداد الأحمر = «تحتاج قرار» المعلّقة فقط (قبل الـmigration نرجع لغير المقروءة)
-    const load = () => countPendingDecisions(userName)
-      .then((n) => (n === null ? fetchMentionNotifications(userName).then((m) => m.filter((x) => !x.is_read).length) : n))
-      .then(setMentionCount)
-      .catch(() => {});
+    const load = () => fetchMentionNotifications(userName).then((m) => setMentionCount(m.filter((x) => !x.is_read).length)).catch(() => {});
     load();
     const id = setInterval(load, 60000);
     window.addEventListener(MENTIONS_UPDATED_EVENT, load);

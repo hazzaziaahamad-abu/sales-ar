@@ -9,7 +9,6 @@ import { fetchDailyState, loadQueue, logOutcome, nextActionDate, postDaily, type
 import {
   DEPT_LABEL, DEPT_PAGE, OUTCOMES, OUTCOME_LABEL, SPEED_LABEL, phoneFormats, riyadhDate, sortQueue,
   type Department, type ExtraTask, type Outcome, type PlanPriority, type QueueItem, type Speed,
-  REQUIRED_PRIORITIES,
 } from "@/lib/daily-tasks/shared";
 import { CopyPhone } from "./copy-phone";
 import { DailyReportView } from "./daily-report";
@@ -58,9 +57,6 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
   const [finishing, setFinishing] = useState(false);
   const [reason, setReason] = useState("");
   const [blocker, setBlocker] = useState("");
-  // البند 5: «أهم 3 أشياء اليوم» قبل البدء + تأشيرها عند الإنهاء
-  const [startDraft, setStartDraft] = useState<PlanPriority[]>([{ key: "", title: "" }, { key: "", title: "" }, { key: "", title: "" }]);
-  const [marks, setMarks] = useState<Record<string, { done: boolean | null; reason: string }>>({});
   const viewing = !!viewAsUserId;
   /** المدير: «كل المسند له» بدل المستحق اليوم فقط */
   const [showAll, setShowAll] = useState(false);
@@ -200,28 +196,13 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
     try { await fn(); setError(null); } catch (e) { setError(e instanceof Error ? e.message : "تعذّر الحفظ"); } finally { setBusy(false); }
   };
 
-  const draftReady = startDraft.filter((p) => p.title.trim()).length >= REQUIRED_PRIORITIES;
   const start = () => run(async () => {
-    if (!draftReady) throw new Error(`اكتب أهم ${REQUIRED_PRIORITIES} أشياء لليوم قبل البدء`);
-    const priorities = startDraft.map((p) => ({ key: p.key || `text:${crypto.randomUUID()}`, title: p.title.trim() }));
-    const r = await postDaily({ action: "start", dueCount: pending.length, meetingsToday: booked, priorities });
+    const r = await postDaily({ action: "start", dueCount: pending.length, meetingsToday: booked });
     setState((s) => (s ? { ...s, plan: r.plan } : s));
+    setPickDraft(r.plan.priorities ?? []);
+    setPicking(true);
     toggleCollapse(false);
   });
-  const setDraftText = (i: number, title: string) =>
-    setStartDraft((cur) => cur.map((p, j) => (j === i ? { key: p.key.startsWith("text:") || !p.key || p.title === title ? p.key : "", title } : p)));
-  const fillDraft = (item: QueueItem) =>
-    setStartDraft((cur) => {
-      if (cur.some((p) => p.key === item.key)) return cur.map((p) => (p.key === item.key ? { key: "", title: "" } : p));
-      const i = cur.findIndex((p) => !p.title.trim());
-      if (i < 0) return cur;
-      return cur.map((p, j) => (j === i ? { key: item.key, title: item.name } : p));
-    });
-
-  /** حالة كل أولوية عند الإنهاء: تأشير الموظف، وإلا التلقائي (سجّل نتيجة على عميلها اليوم) */
-  const markOf = (p: PlanPriority) => marks[p.key] ?? { done: doneMap.has(p.key) ? true : null, reason: "" };
-  const setMark = (key: string, patch: Partial<{ done: boolean | null; reason: string }>) =>
-    setMarks((m) => ({ ...m, [key]: { ...(m[key] ?? { done: doneMap.has(key) ? true : null, reason: "" }), ...patch } }));
 
   const savePriorities = () => run(async () => {
     const r = await postDaily({ action: "update", priorities: pickDraft });
@@ -269,8 +250,6 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
         setCompletedKeys((cur) => [...cur, item.key]);
       } catch (e) {
         console.error(e);
-        // البند 1: صفقة جديدة بدون باقة/قيمة — نقول للموظف وش يسوي بدل ما نفشل بصمت
-        if (e instanceof Error && e.message.includes("تتطلب")) alert(e.message);
         setSavedHint({ key: item.key, outcome: "paid" });
       }
     }
@@ -279,11 +258,6 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
   });
 
   const finish = () => run(async () => {
-    const prios = plan?.priorities ?? [];
-    const unmarked = prios.find((p) => markOf(p).done === null);
-    if (unmarked) throw new Error(`حدّد «تمت» أو «لم تتم» للأولوية «${unmarked.title}»`);
-    const noReason = prios.find((p) => markOf(p).done === false && !markOf(p).reason.trim());
-    if (noReason) throw new Error(`اكتب سبب عدم إنجاز «${noReason.title}»`);
     if (pending.length && !reason.trim()) throw new Error("اكتب سبب ما لم يكتمل (يظهر للمدير)");
     const paidKeys = [...doneMap.entries()].filter(([, o]) => o === "paid").map(([k]) => k);
     const paid = (queue ?? []).filter((i) => paidKeys.includes(i.key)).reduce((s, i) => s + i.value, 0);
@@ -297,7 +271,6 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
       paid_amount: paid,
       unfinished_reason: reason,
       blocker_note: blocker,
-      priorities: prios.map((p) => ({ key: p.key, title: p.title, done: markOf(p).done, reason: markOf(p).reason })),
     });
     setState((s) => (s ? { ...s, plan: r.plan } : s));
     setFinishing(false);
@@ -462,38 +435,7 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
             <span><b className="text-foreground">{n(booked)}</b> اجتماع اليوم</span>
             {prospectTarget > 0 && <span><b className="text-foreground">{n(prospectTarget)}</b> استهداف</span>}
           </div>
-          {!viewing && !readOnly && (
-            <div className="w-full max-w-md space-y-2 text-right">
-              <div className="text-sm font-bold">اكتب أهم {n(REQUIRED_PRIORITIES)} أشياء لازم تخلصها اليوم</div>
-              {startDraft.map((p, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="w-5 shrink-0 text-center text-xs font-bold text-amber-400">{n(i + 1)}</span>
-                  <input value={p.title} onChange={(e) => setDraftText(i, e.target.value)} maxLength={120}
-                    placeholder={i === 0 ? "مثال: أقفل دفع «مطعم الريف»" : i === 1 ? "مثال: أرسل عرض لـ٣ عملاء تفاوض" : "مثال: أتابع تجديدات هذا الأسبوع"}
-                    className="min-w-0 flex-1 rounded-lg border border-border bg-muted px-2.5 py-1.5 text-sm" />
-                  {p.key && !p.key.startsWith("text:") && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
-                </div>
-              ))}
-              {queue && pending.length > 0 && (
-                <div className="space-y-1">
-                  <div className="text-[11px] text-muted-foreground">أو اختر من صفقاتك المستحقة:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {pending.slice(0, 8).map((i) => {
-                      const on = startDraft.some((p) => p.key === i.key);
-                      return (
-                        <button key={i.key} type="button" onClick={() => fillDraft(i)}
-                          className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-amber-400 bg-amber-500/15 text-amber-300" : "border-border text-muted-foreground hover:text-foreground"}`}>
-                          {on ? "★ " : ""}{i.name} · {i.stage}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              {!draftReady && <p className="text-[11px] text-amber-400">زر البدء يتفعّل بعد كتابة الأولويات الثلاث.</p>}
-            </div>
-          )}
-          {!viewing && <button type="button" onClick={start} disabled={busy || readOnly || !queue || !draftReady}
+          {!viewing && <button type="button" onClick={start} disabled={busy || readOnly || !queue}
             className="mt-1 w-full max-w-sm rounded-xl bg-cyan py-2.5 text-sm font-extrabold text-[#07090F] disabled:opacity-50">
             {busy ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : "ابدأ مهام اليوم"}
           </button>}
@@ -631,29 +573,6 @@ export function DailyTasksBar({ department, viewAsUserId, pinned, onNotInDepartm
       {finishing && (
         <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
           <b>قبل الإنهاء</b>
-          {(plan.priorities ?? []).length > 0 && (
-            <div className="space-y-1.5 rounded-lg border border-border bg-card p-2">
-              <div className="text-xs font-bold">أهم ٣ أشياء اليوم — وش صار فيها؟</div>
-              {plan.priorities.map((p) => {
-                const m = markOf(p);
-                return (
-                  <div key={p.key} className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="min-w-0 flex-1 truncate font-medium">{p.title}</span>
-                      <button type="button" onClick={() => setMark(p.key, { done: true })}
-                        className={`rounded-md border px-2 py-0.5 ${m.done === true ? "border-emerald-500 bg-emerald-500/15 text-emerald-400" : "border-border"}`}>تمت ✓</button>
-                      <button type="button" onClick={() => setMark(p.key, { done: false })}
-                        className={`rounded-md border px-2 py-0.5 ${m.done === false ? "border-red-500 bg-red-500/15 text-red-400" : "border-border"}`}>لم تتم</button>
-                    </div>
-                    {m.done === false && (
-                      <input value={m.reason} onChange={(e) => setMark(p.key, { reason: e.target.value })} placeholder="ليش ما تمت؟ (إجباري)"
-                        className="w-full rounded-md border border-border bg-muted px-2 py-1 text-xs" />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
           <p className="text-xs">{pending.length ? `${n(pending.length)} عنصر في الطابور بلا نتيجة اليوم` : "الطابور مكتمل ✓"}</p>
           {pending.length > 0 && (
             <>

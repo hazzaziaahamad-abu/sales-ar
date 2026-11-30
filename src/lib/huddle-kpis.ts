@@ -9,8 +9,6 @@ import { createClient } from "@/lib/supabase/client";
 import { getOrgId } from "@/lib/supabase/db";
 import { saudiDateStr } from "@/lib/utils/format";
 import { HOT_STAGES } from "@/lib/team-reminders";
-// البند 9: نفس قاعدة المبيعات الموحّدة (مكتملة + تاريخ الدفع) — lib/sales-metrics
-import { dealPaymentDay } from "@/lib/sales-metrics";
 
 export type KpiKey =
   | "followups"
@@ -185,20 +183,13 @@ export function countsAsActivity(note: string | null | undefined): boolean {
 }
 const isAutoNote = (note: string | null | undefined) => (note ?? "").startsWith(AUTO_PREFIX);
 
-/**
- * سياق الاستعلام: افتراضياً عميل المتصفح ومنشأة المستخدم. مسار الخادم (تقرير المشرف — البند 11)
- * يمرّر عميل service role ومنشأته عشان الأرقام تطلع بنفس الحساب حرفياً.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface KpiCtx { client: any; orgId: string }
-const ctxOf = (c?: KpiCtx): KpiCtx => c ?? { client: createClient(), orgId: getOrgId() };
-
-async function notesFor(ids: string[], since?: string, onlyActivity = false, ctx?: KpiCtx): Promise<{ entity_id: string; author_name: string | null; created_at: string }[]> {
-  const { client: supabase, orgId } = ctxOf(ctx);
+async function notesFor(ids: string[], since?: string, onlyActivity = false): Promise<{ entity_id: string; author_name: string | null; created_at: string }[]> {
+  const supabase = createClient();
+  const orgId = getOrgId();
   const out: { entity_id: string; author_name: string | null; created_at: string; note?: string | null }[] = [];
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
-  const results: { data: unknown[] | null; error: unknown }[] = await Promise.all(chunks.map((chunk) => {
+  const results = await Promise.all(chunks.map((chunk) => {
     let q = supabase.from("follow_up_notes").select("entity_id, author_name, created_at, note").eq("org_id", orgId).in("entity_id", chunk);
     if (since) q = q.gte("created_at", since);
     return q;
@@ -250,12 +241,13 @@ interface NoteRow { entity_id: string; note: string; author_name: string | null;
  * لكل كيان: آخر ملاحظة يدوية (للعرض — التلقائية مو تواصل مع العميل)
  * وآخر ملاحظة تنحسب نشاطاً (يدوية أو تغيير مرحلة/حالة) لحساب أيام الإهمال.
  */
-export async function lastNotesFor(ids: string[], ctx?: KpiCtx): Promise<Map<string, { manual?: NoteRow; activityAt?: string }>> {
-  const { client: supabase, orgId } = ctxOf(ctx);
+async function lastNotesFor(ids: string[]): Promise<Map<string, { manual?: NoteRow; activityAt?: string }>> {
+  const supabase = createClient();
+  const orgId = getOrgId();
   const out = new Map<string, { manual?: NoteRow; activityAt?: string }>();
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
-  const results: { data: unknown[] | null; error: unknown }[] = await Promise.all(chunks.map((chunk) =>
+  const results = await Promise.all(chunks.map((chunk) =>
     supabase.from("follow_up_notes").select("entity_id, note, author_name, created_at").eq("org_id", orgId)
       .in("entity_id", chunk).order("created_at", { ascending: false }).limit(3000)
   ));
@@ -275,8 +267,9 @@ export async function lastNotesFor(ids: string[], ctx?: KpiCtx): Promise<Map<str
  * كل مؤشرات المتابعة اليومية ليوم محدد.
  * @param fromDay أول يوم نحتاج متابعاته (بداية الأسبوع أو أمس) — لعرض أمس ولوحة الأسبوع.
  */
-export async function fetchHuddleKpis(date: string, fromDay: string, ctx?: KpiCtx): Promise<HuddleKpis> {
-  const { client: supabase, orgId } = ctxOf(ctx);
+export async function fetchHuddleKpis(date: string, fromDay: string): Promise<HuddleKpis> {
+  const supabase = createClient();
+  const orgId = getOrgId();
   const monthStart = `${date.slice(0, 8)}01`;
   const [y, m] = date.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -323,8 +316,8 @@ export async function fetchHuddleKpis(date: string, fromDay: string, ctx?: KpiCt
   for (const r of overdue) baseOf.set(r.id, startIso(r.renewal_date));
   const staleCandidates = [...baseOf.entries()].filter(([, at]) => at < staleSince).map(([id]) => id);
   const [closedNotes, recentNotes] = await Promise.all([
-    notesFor(closed.map((d) => d.id), undefined, false, ctx),
-    notesFor(staleCandidates, staleSince, true, ctx),
+    notesFor(closed.map((d) => d.id)),
+    notesFor(staleCandidates, staleSince, true),
   ]);
   const recentlyNoted = new Set(recentNotes.map((n) => n.entity_id));
   const isStale = (r: { id: string }) => (baseOf.get(r.id) ?? "") < staleSince && !recentlyNoted.has(r.id);
@@ -370,7 +363,7 @@ export async function fetchHuddleKpis(date: string, fromDay: string, ctx?: KpiCt
       id: d.id,
       client_name: d.client_name,
       deal_value: Number(d.deal_value) || 0,
-      day: dealPaymentDay({ stage: "مكتملة", close_date: d.close_date }) ?? saudiDay(d.close_date),
+      day: saudiDay(d.close_date),
       owner,
       helpers: [...(helpersByDeal.get(d.id) ?? [])].filter((h) => h !== owner),
     };
@@ -443,7 +436,7 @@ export async function fetchHuddleKpis(date: string, fromDay: string, ctx?: KpiCt
   }
 
   // آخر ملاحظة لكل بند (لعرضها في القائمة بدل ما يفتح المدير كل بند)
-  const lastNotes = await lastNotesFor(actions.map((a) => a.id), ctx);
+  const lastNotes = await lastNotesFor(actions.map((a) => a.id));
   for (const a of actions) {
     const n = lastNotes.get(a.id);
     if (!n) continue;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Deal, Marketer, Package, Employee, EmployeeTask } from "@/types";
 import { triggerSaleCelebration } from "@/components/layout/sale-celebration";
-import { fetchDeals, createDeal, updateDeal, deleteDeal, fetchMarketers, createFollowUpNote, fetchRecentFollowUpNotes, fetchPackages, fetchQuoteCommitments, addQuoteCommitment, removeQuoteCommitment, fetchEmployees, fetchEmployeeTasks, createEmployeeTask, createDealKpiStages, upsertDailyGoal, fetchDailyGoals, pingPresence, fetchPresence, fetchTargetedDealIds, fetchDealLastManualNoteAt, fetchDealIdsWithCallMentions, addDealToTargeting, removeDealFromTargeting, fetchDealPhones, fetchRenewalPhones, type DealPhoneRow, type RenewalPhoneRow } from "@/lib/supabase/db";
+import { fetchDeals, createDeal, updateDeal, deleteDeal, fetchMarketers, createFollowUpNote, fetchRecentFollowUpNotes, fetchPackages, fetchQuoteCommitments, addQuoteCommitment, removeQuoteCommitment, fetchEmployees, fetchEmployeeTasks, createEmployeeTask, createDealKpiStages, upsertDailyGoal, fetchDailyGoals, pingPresence, fetchPresence, fetchTargetedDealIds, fetchDealLastManualNoteAt, fetchDealIdsWithCallMentions, addDealToTargeting, removeDealFromTargeting, fetchDealPhones, type DealPhoneRow } from "@/lib/supabase/db";
 import { checkDealsForFollowUp, buildFollowUpTask, type FollowUpAction } from "@/lib/auto-followup";
 import { StarEmployeeCard, Leaderboard } from "@/components/star-employee";
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
@@ -27,11 +27,7 @@ import { AchievementSummary } from "@/components/achievement-summary";
 import SalesKPIDashboard from "@/components/sales/SalesKPIDashboard";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { phoneKey } from "@/lib/client-meetings";
-import { rulesApply, needsValue, missingValueFields, valueRuleMessage, isAdvancedWithoutValue, isOpenDealStage, dealIssues, hasNameLetters, nameRequired, NAME_RULE_MESSAGE, normalizePhone, isLostStage, LOST_DEAL_STAGES, LOSS_REASONS, OTHER_REASON, reasonError, reasonLabel } from "@/lib/deal-rules";
-import { DataIssuesNotice } from "@/components/data-issues/data-issues-notice";
-import { useSalesKpiTargets } from "@/lib/sales-kpi-targets";
-import { dealPaymentDay, isCompletedWithoutPaymentDate } from "@/lib/sales-metrics";
-import { getKpiStatus, KPI_STATUS_STYLES } from "@/lib/utils/constants";
+import { getKpiStatus, KPI_STATUS_STYLES, KPI_TARGETS } from "@/lib/utils/constants";
 import { StatCard } from "@/components/ui/stat-card";
 import { KPICard } from "@/components/ui/kpi-card";
 import { ColorBadge } from "@/components/ui/color-badge";
@@ -213,8 +209,6 @@ const EMPTY_FORM = {
   last_contact: todayLocal(),
   callback_date: "",
   close_date: "",
-  loss_reason: "",
-  loss_note: "",
 };
 
 export interface SalesPageProps {
@@ -280,14 +274,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   // نسخة للعرض فقط (لوحات المؤشرات) — لا تُستخدم للتعديل أو الحفظ
   const withVisibleAmounts = (list: Deal[]) => (moneyCutoff ? list.map((d) => ({ ...d, deal_value: dv(d) })) : list);
   const [deals, setDeals] = useState<Deal[]>([]);
-  // البند 4: أهداف المؤشرات من «مركز مهام اليوم ← الأهداف»
-  const kpiTargets = useSalesKpiTargets(orgId);
   // جوالات كل صفقات المنظمة (المكتب + الدعم) — لتنبيه «الرقم مسجل مسبقاً»
   const [allDealPhones, setAllDealPhones] = useState<DealPhoneRow[] | null>(null);
   const [dupConfirmOpen, setDupConfirmOpen] = useState(false);
-  // البند 3: جوالات التجديدات (البحث عن التكرار يشمل التجديدات) + خطأ اسم المحل
-  const [allRenewalPhones, setAllRenewalPhones] = useState<RenewalPhoneRow[] | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
   const [packages, setPackages] = useState<Package[]>([]);
   const [marketers, setMarketers] = useState<Marketer[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -318,11 +307,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [campaignError, setCampaignError] = useState(false);
-  // البند 1: رسالة «الباقة والقيمة مطلوبة» عند الحفظ في مرحلة متقدمة
-  const [valueError, setValueError] = useState<string | null>(null);
-  // البند 2: نافذة «سبب الخسارة» تنفتح عند النقل لمرحلة خاسرة
-  const [lossDialogOpen, setLossDialogOpen] = useState(false);
-  const [lossError, setLossError] = useState<string | null>(null);
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -683,10 +667,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [targetOnly, setTargetOnly] = useState(false);
   // فلتر «مكرر»: صفقات رقمها مسجل في صفقة ثانية
   const [dupOnly, setDupOnly] = useState(false);
-  // فلتر «📝 صفقات متقدمة بدون قيمة» (من تفاوض وما بعدها بدون باقة أو بقيمة 0)
-  const [noValueOnly, setNoValueOnly] = useState(false);
-  // البند 9: فلتر «مكتملة بدون تاريخ دفع» — ما تنحسب في المبيعات لين يتصحّح التاريخ
-  const [noPayDateOnly, setNoPayDateOnly] = useState(false);
   // «جاري التعامل بدون تحديث في السجل»: صفقة مفتوحة وما كتب أحد عنها ملاحظة —
   // "never" = أبداً، أو رقم = ما فيه ملاحظة آخر N أيام
   const [noLogFilter, setNoLogFilter] = useState<"never" | 3 | 7 | null>(null);
@@ -846,18 +826,12 @@ export function SalesSection({ salesType }: SalesPageProps) {
   // فلترة صفقات «نجم الفترة + لوحة المتصدرين» — نفس أساس «ملخص الإنجازات» بالضبط:
   // على كامل صفقات الموظف (repOnlyDeals، بلا تبويب الشهر) وحسب updated_at وبنفس حدود الفترات
   const _starBounds = starPeriodBounds(starFilter, starCustomFrom, starCustomTo);
-  // البند 9: المكتملة تدخل الفترة بتاريخ الدفع (والمكتملة بلا تاريخ دفع ما تنحسب)، والباقي بآخر تحديث
-  const starLeaderDeals = (_starBounds
+  const starLeaderDeals = _starBounds
     ? repOnlyDeals.filter(d => {
-        if (d.stage === "مكتملة") {
-          if (!d.close_date) return false;
-          const p = new Date(d.close_date);
-          return p >= _starBounds[0] && p <= _starBounds[1];
-        }
         const u = new Date(d.updated_at);
         return u >= _starBounds[0] && u <= _starBounds[1];
       })
-    : repOnlyDeals).filter((d) => !isCompletedWithoutPaymentDate(d));
+    : repOnlyDeals;
   const trialFilteredDeals = trialDaysFilter !== null
     ? dateFilteredDeals.filter(d => {
         if (d.stage !== "تجريبي") return false;
@@ -883,11 +857,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   });
   const isDuplicateDeal = (d: Deal) => otherDealsWithPhone(d.client_phone, d.id).length > 0;
   const duplicateCount = preDupDeals.filter(isDuplicateDeal).length;
-  const noValueCount = preDupDeals.filter(isAdvancedWithoutValue).length;
-  const noPayDateCount = preDupDeals.filter(isCompletedWithoutPaymentDate).length;
-  const dupScopedDeals = dupOnly ? preDupDeals.filter(isDuplicateDeal) : preDupDeals;
-  const valueScopedDeals = noValueOnly ? dupScopedDeals.filter(isAdvancedWithoutValue) : dupScopedDeals;
-  const baseListDeals = noPayDateOnly ? valueScopedDeals.filter(isCompletedWithoutPaymentDate) : valueScopedDeals;
+  const baseListDeals = dupOnly ? preDupDeals.filter(isDuplicateDeal) : preDupDeals;
   const isNoLogDeal = (d: Deal) => {
     if (!noLogFilter || !lastManualNoteAt || CLOSED_STAGES.has(d.stage)) return false;
     const last = lastManualNoteAt.get(d.id);
@@ -1008,15 +978,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / DEALS_PER_PAGE));
   const paginatedDeals = filteredDeals.slice((currentPage - 1) * DEALS_PER_PAGE, currentPage * DEALS_PER_PAGE);
 
-  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noValueOnly, noPayDateOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
-
-  /* ?novalue=1 (من عدّاد «هام جداً»): نفتح القائمة على فلتر «صفقات متقدمة بدون قيمة» */
-  useEffect(() => {
-    if (searchParams.get("novalue") !== "1") return;
-    setNoValueOnly(true);
-    setTableDateFilter(null); // كل الفترات — الصفقة المتقدمة القديمة بدون قيمة تطلع بعد
-    setDealsTableOpen(true);
-  }, [searchParams]);
+  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
 
   /* Deep-link from قائمة الاستهداف: ?deal=<id> reveals & flashes the row. */
   useEffect(() => {
@@ -1093,11 +1055,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   /* ─── Computed values ─── */
   const totalDeals = repFilteredDeals.length;
   const totalValue = repFilteredDeals.reduce((s, d) => s + dv(d), 0);
-  // متوسط قيمة المبيع = متوسط الصفقات المكتملة فقط (المفتوحة والخاسرة قيمتها متوقعة/صفر وتشوّه المتوسط)
-  // البند 9: المبيع = مكتملة ولها تاريخ دفع (المكتملة بلا تاريخ دفع ما تنحسب)
-  const completedForAvg = repFilteredDeals.filter((d) => !!dealPaymentDay(d));
-  const salesValue = completedForAvg.reduce((s, d) => s + dv(d), 0);
-  const avgDealValue = completedForAvg.length > 0 ? Math.round(completedForAvg.reduce((s, d) => s + dv(d), 0) / completedForAvg.length) : 0;
+  const avgDealValue = totalDeals > 0 ? Math.round(totalValue / totalDeals) : 0;
 
   const stageCounts = repFilteredDeals.reduce<Record<string, { count: number; value: number }>>((acc, d) => {
     if (!acc[d.stage]) acc[d.stage] = { count: 0, value: 0 };
@@ -1113,34 +1071,12 @@ export function SalesSection({ salesType }: SalesPageProps) {
 
   /* KPI calculations */
   const avgCycleDays = totalDeals > 0 ? Math.round(repFilteredDeals.reduce((s, d) => s + d.cycle_days, 0) / totalDeals) : 0;
-  // قيمة الأنبوب = الصفقات المفتوحة فقط (بدون المكتملة والخاسرة)
-  const pipelineValue = repFilteredDeals.filter((d) => isOpenDealStage(d.stage)).reduce((s, d) => s + dv(d), 0);
+  const pipelineValue = repFilteredDeals.filter((d) => d.stage !== "مكتملة").reduce((s, d) => s + dv(d), 0);
 
   /* Rep performance */
   // Build price map from packages
   const pkgPriceMap = new Map<string, number>();
   packages.forEach((p) => pkgPriceMap.set(p.name.toLowerCase().trim(), p.original_price));
-
-  /* البند 1: الباقات من صفحة الباقات (النشطة) + القائمة الثابتة القديمة + باقة الصفقة الحالية لو غير موجودة */
-  const planOptions = Array.from(new Set([
-    ...packages.filter((p) => p.is_active).map((p) => p.name.trim()),
-    ...PLANS,
-    ...(form.plan ? [form.plan] : []),
-  ].filter(Boolean)));
-  const needsValueStage = needsValue(form.stage);
-  function selectPlan(name: string) {
-    const price = pkgPriceMap.get(name.toLowerCase().trim());
-    const prevPrice = form.plan ? pkgPriceMap.get(form.plan.toLowerCase().trim()) : undefined;
-    // نقترح السعر لو القيمة فاضية أو كانت مأخوذة من الباقة السابقة — وإلا نحترم القيمة اللي كتبها الموظف
-    const autoValue = price && (!form.deal_value || form.deal_value === prevPrice) ? price : form.deal_value;
-    setForm({ ...form, plan: name, deal_value: autoValue });
-    if (valueError && missingValueFields({ stage: form.stage, plan: name, deal_value: autoValue }).length === 0) setValueError(null);
-  }
-
-  /* تنبيه «بيانات ناقصة»: الموظف يشوف صفقاته، والمدير ملخص الفريق */
-  const myDataIssues = deals
-    .filter((d) => isAdmin || (d.assigned_rep_name || "").trim() === (authUser?.name || "").trim())
-    .flatMap((d) => dealIssues(d, isSupportSalesMerged(orgId)));
   const getOrigPrice = (plan: string | undefined): number | null => {
     if (!plan) return null;
     const n = plan.toLowerCase().trim();
@@ -1201,11 +1137,10 @@ export function SalesSection({ salesType }: SalesPageProps) {
       const rep = d.assigned_rep_name || "غير محدد";
       if (!repMap[rep]) repMap[rep] = { deals: 0, closed: 0, value: 0, cycleDays: 0, plans: {}, fullPrice: 0, discounted: 0, discountTotal: 0 };
       repMap[rep].deals++;
+      repMap[rep].value += dv(d);
       repMap[rep].cycleDays += d.cycle_days;
-      // البند 9: «مُغلق» و«المبيعات» = مكتملة ولها تاريخ دفع (نفس رقم المتابعة اليومية)
-      if (dealPaymentDay(d)) {
+      if (d.stage === "مكتملة") {
         repMap[rep].closed++;
-        repMap[rep].value += dv(d);
         const origP = getOrigPrice(d.plan);
         if (origP !== null) {
           if (d.deal_value >= origP) {
@@ -1285,36 +1220,16 @@ export function SalesSection({ salesType }: SalesPageProps) {
     return tips;
   }
 
-  /* Lost deals analysis — كل المراحل الخاسرة؛ القديمة بدون سبب تنفصل في بند «بدون سبب (قبل التحديث)» */
-  const lostDeals = repFilteredDeals.filter((d) => isLostStage(d.stage));
+  /* Lost deals analysis — from real deals with stage "مرفوض مع سبب" */
+  const lostDeals = repFilteredDeals.filter((d) => d.stage === "مرفوض مع سبب");
   const lostReasons = lostDeals.reduce<Record<string, { count: number; value: number }>>((acc, d) => {
-    const reason = reasonLabel(d.loss_reason, d.created_at);
+    const reason = d.loss_reason || "أخرى";
     if (!acc[reason]) acc[reason] = { count: 0, value: 0 };
     acc[reason].count++;
     acc[reason].value += dv(d);
     return acc;
   }, {});
   const totalLostValue = lostDeals.reduce((s, d) => s + dv(d), 0);
-  /** توزيع الخسارة حسب بُعد (الموظف / المصدر) مع أكثر سبب فيه */
-  const lostBreakdown = (keyOf: (d: Deal) => string) => {
-    const m = new Map<string, { count: number; reasons: Record<string, number> }>();
-    for (const d of lostDeals) {
-      const k = keyOf(d);
-      const row = m.get(k) ?? { count: 0, reasons: {} };
-      row.count++;
-      const r = reasonLabel(d.loss_reason, d.created_at);
-      row.reasons[r] = (row.reasons[r] ?? 0) + 1;
-      m.set(k, row);
-    }
-    return [...m.entries()]
-      .map(([name, v]) => {
-        const top = Object.entries(v.reasons).sort((a, b) => b[1] - a[1])[0];
-        return { name, count: v.count, pct: lostDeals.length ? Math.round((v.count / lostDeals.length) * 100) : 0, topReason: top?.[0] ?? "", topPct: top ? Math.round((top[1] / v.count) * 100) : 0 };
-      })
-      .sort((a, b) => b.count - a.count);
-  };
-  const lostByRep = lostBreakdown((d) => d.assigned_rep_name?.trim() || "بدون موظف");
-  const lostBySource = lostBreakdown((d) => d.source?.trim() || "بدون مصدر");
 
   /* Source ROI data */
   const sourceData = SOURCES.map((src) => {
@@ -1343,25 +1258,13 @@ export function SalesSection({ salesType }: SalesPageProps) {
     fetchDealPhones()
       .then((rows) => { if (!cancelled) setAllDealPhones(rows); })
       .catch(() => {});
-    fetchRenewalPhones()
-      .then((rows) => { if (!cancelled) setAllRenewalPhones(rows); })
-      .catch(() => {});
     return () => { cancelled = true; };
   }, [modalOpen]);
-
-  /** تجديدات مسجلة بنفس الجوال (التجديد المنشأ تلقائياً من هذه الصفقة نفسها ما يُحسب تكراراً عند التعديل) */
-  const renewalPhoneDuplicates = useMemo(() => {
-    const key = phoneKey(form.client_phone);
-    if (!key) return [];
-    if (editingId && phoneKey(deals.find((d) => d.id === editingId)?.client_phone) === key) return [];
-    return (allRenewalPhones ?? []).filter((r) => phoneKey(r.customer_phone) === key);
-  }, [allRenewalPhones, form.client_phone, editingId, deals]);
 
   const phoneDuplicates = useMemo(
     () => otherDealsWithPhone(form.client_phone, editingId),
     [otherDealsWithPhone, form.client_phone, editingId],
   );
-  const totalPhoneDuplicates = phoneDuplicates.length + renewalPhoneDuplicates.length;
 
   /** رابط فتح الصفقة في قسمها (المكتب/الدعم) */
   const dealHref = useCallback((d: DealPhoneRow) => {
@@ -1381,7 +1284,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, assigned_rep_name: authUser?.name || "" });
     setCampaignError(false);
-    setValueError(null);
     setModalOpen(true);
   }
 
@@ -1404,45 +1306,16 @@ export function SalesSection({ salesType }: SalesPageProps) {
       last_contact: deal.last_contact || deal.deal_date || todayLocal(),
       callback_date: deal.callback_date ? deal.callback_date.slice(0, 16) : "",
       close_date: deal.close_date ? deal.close_date.slice(0, 10) : "",
-      loss_reason: deal.loss_reason || "",
-      loss_note: deal.loss_note || "",
     });
     setCampaignError(false);
-    setValueError(null);
     setModalOpen(true);
-  }
-
-  /** حقول سبب الخسارة للحفظ: تُحفظ للمراحل الخاسرة فقط — والقديم (بدون اختيار) يبقى مثل ما هو */
-  function lossFields(): { loss_reason?: string; loss_note?: string | null } {
-    if (!isLostStage(form.stage)) return {};
-    if (!form.loss_reason) return {};
-    // loss_note يُرسل فقط مع «أخرى» (أو لمسح نص قديم عند تغيير السبب)
-    if (form.loss_reason === OTHER_REASON) return { loss_reason: form.loss_reason, loss_note: form.loss_note.trim() || null };
-    const old = editingId ? deals.find((d) => d.id === editingId) : undefined;
-    return old?.loss_note ? { loss_reason: form.loss_reason, loss_note: null } : { loss_reason: form.loss_reason };
-  }
-
-  function changeStage(val: string) {
-    setForm((f) => ({ ...f, stage: val }));
-    if (valueError) setValueError(null);
-    if (nameError && !nameRequired(val)) setNameError(null);
-    // النقل لمرحلة خاسرة: نافذة اختيار السبب مباشرة
-    if (isLostStage(val)) { setLossError(null); setLossDialogOpen(true); }
   }
 
   async function handleSave(skipDupCheck = false) {
     if (!form.client_name.trim()) return;
-    // البند 3: اسم المحل لازم يكون حروف (مو رقم جوال) — للسجلات الجديدة فقط
-    // الرقم كاسم مسموح قبل «تفاوض» وفي المراحل الخاسرة (الاستهداف الخاطئ ما له محل)
-    if (!hasNameLetters(form.client_name) && nameRequired(form.stage) && rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null)) {
-      setNameError(NAME_RULE_MESSAGE);
-      document.getElementById("client_name")?.focus();
-      return;
-    }
-    setNameError(null);
     // الرقم مسجل مسبقاً: نطلب تأكيد قبل الإضافة (أو قبل تغيير الرقم عند التعديل)
     const phoneChanged = !editingId || phoneKey(deals.find((d) => d.id === editingId)?.client_phone) !== phoneKey(form.client_phone);
-    if (!skipDupCheck && phoneChanged && totalPhoneDuplicates > 0) {
+    if (!skipDupCheck && phoneChanged && phoneDuplicates.length > 0) {
       setDupConfirmOpen(true);
       return;
     }
@@ -1455,25 +1328,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
       return;
     }
     setCampaignError(false);
-    // البند 1: من «تفاوض» وما بعدها الباقة والقيمة إجبارية — للصفقات الجديدة فقط (القديمة تنحفظ ويطلع لها تنبيه)
-    const editingDeal = editingId ? deals.find((d) => d.id === editingId) : undefined;
-    const missingValue = missingValueFields(form);
-    if (missingValue.length > 0 && rulesApply(editingDeal?.created_at)) {
-      setValueError(valueRuleMessage(missingValue, form.stage));
-      document.getElementById(missingValue.includes("الباقة") ? "deal-plan" : "deal_value")?.focus();
-      return;
-    }
-    setValueError(null);
-    // البند 2: سبب الخسارة إجباري للصفقات الجديدة في المراحل الخاسرة
-    if (isLostStage(form.stage) && rulesApply(editingDeal?.created_at)) {
-      const err = reasonError(form.loss_reason, form.loss_note);
-      if (err) {
-        setLossError(err);
-        setLossDialogOpen(true);
-        return;
-      }
-    }
-    setLossError(null);
     const campaignMonth = needsCampaign ? form.campaign_month : null;
     setSaving(true);
     try {
@@ -1503,7 +1357,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
           last_contact: form.last_contact || undefined,
           callback_date: form.stage === "اعادة الاتصال في وقت اخر" && form.callback_date ? new Date(form.callback_date).toISOString() : undefined,
           close_date: form.close_date ? dateToTimestamp(form.close_date) : (isNewlyCompleted ? saudiTimestamp() : oldDeal?.close_date || undefined),
-          ...lossFields(),
           month,
           year,
         });
@@ -1519,7 +1372,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
           if ((oldDeal.assigned_rep_name || "") !== form.assigned_rep_name) changes.push(`الموكل له: ${oldDeal.assigned_rep_name || "—"} ← ${form.assigned_rep_name || "—"}`);
           if ((oldDeal.plan || "") !== (form.plan || "")) changes.push(`الباقة: ${oldDeal.plan || "—"} ← ${form.plan || "—"}`);
           if ((oldDeal.source || "") !== form.source) changes.push(`المصدر: ${oldDeal.source || "—"} ← ${form.source}`);
-          if (isLostStage(form.stage) && (oldDeal.loss_reason || "") !== (form.loss_reason || "")) changes.push(`سبب الخسارة: ${oldDeal.loss_reason || "—"} ← ${form.loss_reason || "—"}${form.loss_reason === OTHER_REASON && form.loss_note ? ` (${form.loss_note.trim()})` : ""}`);
           if ((oldDeal.campaign_month || "") !== (campaignMonth || "")) changes.push(`شهر الحملة: ${campaignMonthLabel(oldDeal.campaign_month) || "—"} ← ${campaignMonthLabel(campaignMonth) || "—"}`);
           if (changes.length > 0) {
             createFollowUpNote("deal", editingId, `📝 تحديث تلقائي:\n${changes.join("\n")}`, author).catch(console.error);
@@ -1561,7 +1413,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
           last_contact: form.last_contact || undefined,
           callback_date: form.stage === "اعادة الاتصال في وقت اخر" && form.callback_date ? new Date(form.callback_date).toISOString() : undefined,
           close_date: form.close_date ? dateToTimestamp(form.close_date) : (form.stage === "مكتملة" ? saudiTimestamp() : undefined),
-          ...lossFields(),
           cycle_days: 0,
           month,
           year,
@@ -1651,7 +1502,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
       {/* ─── هام جداً للمتابعة اليومية — حالات هذا القسم فقط ─── */}
       <MyDayLink />
       <UrgentFollowupBanner salesType={salesType} />
-      {!loading && <DataIssuesNotice issues={myDataIssues} admin={isAdmin} />}
 
       {/* ─── Page Header ─── */}
       <div className="flex items-center justify-between">
@@ -2116,49 +1966,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
           </div>
           <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${dealsTableOpen ? "" : "-rotate-90"}`} />
         </button>
-        {(listDeals.length > 0 || dupOnly || noValueOnly || noPayDateOnly) && (
+        {(listDeals.length > 0 || dupOnly) && (
           <div className="px-4 pb-3 space-y-1.5 text-[11px]">
-            {(noPayDateCount > 0 || noPayDateOnly) && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setNoPayDateOnly((v) => !v)}
-                  title="الصفقة المكتملة بدون تاريخ دفع ما تنحسب في المبيعات — افتحها وحدد تاريخ الدفع"
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border transition-colors ${
-                    noPayDateOnly
-                      ? "bg-rose-400 text-rose-950 border-rose-500 ring-1 ring-rose-400/50"
-                      : "bg-rose-400/10 text-rose-600 dark:text-rose-400 border-rose-500/40 hover:bg-rose-400/20"
-                  }`}
-                >
-                  💳 مكتملة بدون تاريخ دفع {noPayDateCount}
-                </button>
-                {noPayDateOnly && (
-                  <button type="button" onClick={() => setNoPayDateOnly(false)} className="text-[11px] text-cyan hover:underline">
-                    ✕ عرض الكل
-                  </button>
-                )}
-              </div>
-            )}
-            {(noValueCount > 0 || noValueOnly) && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setNoValueOnly((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border transition-colors ${
-                    noValueOnly
-                      ? "bg-amber-400 text-amber-950 border-amber-500 ring-1 ring-amber-400/50"
-                      : "bg-amber-400/10 text-amber-600 dark:text-amber-400 border-amber-500/40 hover:bg-amber-400/20"
-                  }`}
-                >
-                  📝 صفقات متقدمة بدون قيمة {noValueCount}
-                </button>
-                {noValueOnly && (
-                  <button type="button" onClick={() => setNoValueOnly(false)} className="text-[11px] text-cyan hover:underline">
-                    ✕ عرض الكل
-                  </button>
-                )}
-              </div>
-            )}
             {(duplicateCount > 0 || dupOnly) && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
@@ -2946,13 +2755,12 @@ export function SalesSection({ salesType }: SalesPageProps) {
       {!loading && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="cc-card rounded-[14px] p-5 text-center">
-            <p className="text-2xl font-extrabold text-cyan">{formatMoney(salesValue)}</p>
-            <p className="text-xs text-muted-foreground mt-1">قيمة المبيعات (بتاريخ الدفع){moneyCutoff ? " (آخر 3 شهور)" : ""}</p>
-            <p className="text-[11px] text-muted-foreground/70 mt-0.5">كل الصفقات بالقائمة: {formatMoney(totalValue)} · {totalDeals} صفقة</p>
+            <p className="text-2xl font-extrabold text-cyan">{formatMoney(totalValue)}</p>
+            <p className="text-xs text-muted-foreground mt-1">إجمالي قيمة المبيعات{moneyCutoff ? " (آخر 3 شهور)" : ""}</p>
           </div>
           <div className="cc-card rounded-2xl p-5 text-center" style={{ borderColor: "rgba(16,185,129,0.3)" }}>
-            <p className="text-2xl font-extrabold text-cc-green">{completedForAvg.length}</p>
-            <p className="text-xs text-muted-foreground mt-1">عدد المبيعات (مدفوعة)</p>
+            <p className="text-2xl font-extrabold text-cc-green">{totalDeals}</p>
+            <p className="text-xs text-muted-foreground mt-1">عدد المبيعات</p>
           </div>
           <div className="cc-card rounded-2xl p-5 text-center" style={{ borderColor: "rgba(139,92,246,0.3)" }}>
             <p className="text-2xl font-extrabold text-cc-purple">{formatMoney(avgDealValue)}</p>
@@ -3321,7 +3129,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   <th className="py-3 px-4 text-center font-medium">بخصم</th>
                   <th className="py-3 px-4 text-right font-medium min-w-[100px]">نسبة الأصلي</th>
                   <th className="py-3 px-4 text-center font-medium">متوسط الدورة</th>
-                  <th className="py-3 px-4 text-right font-medium" title="صفقات مكتملة بتاريخ دفع داخل الفترة">المبيعات (بتاريخ الدفع)</th>
+                  <th className="py-3 px-4 text-right font-medium">إجمالي القيمة</th>
                   <th className="py-3 px-4 text-center font-medium">الترتيب</th>
                 </tr>
               </thead>
@@ -3475,22 +3283,22 @@ export function SalesSection({ salesType }: SalesPageProps) {
             <KPICard
               label="متوسط دورة البيع"
               value={`${avgCycleDays} يوم`}
-              target={`${kpiTargets.avg_cycle_days} يوم`}
-              status={getKpiStatus(kpiTargets.avg_cycle_days, avgCycleDays)}
+              target={`${KPI_TARGETS.avg_cycle_days} يوم`}
+              status={getKpiStatus(KPI_TARGETS.avg_cycle_days, avgCycleDays)}
               icon={<Clock className="w-4 h-4" />}
             />
             <KPICard
               label="قيمة الأنبوب"
               value={formatMoney(pipelineValue)}
-              target={formatMoney(kpiTargets.pipeline_value)}
-              status={getKpiStatus(pipelineValue, kpiTargets.pipeline_value)}
+              target={formatMoney(KPI_TARGETS.pipeline_value)}
+              status={getKpiStatus(pipelineValue, KPI_TARGETS.pipeline_value)}
               icon={<BarChart3 className="w-4 h-4" />}
             />
             <KPICard
               label="متوسط قيمة المبيع"
               value={formatMoney(avgDealValue)}
-              target={formatMoney(kpiTargets.avg_deal_value)}
-              status={getKpiStatus(avgDealValue, kpiTargets.avg_deal_value)}
+              target={formatMoney(KPI_TARGETS.avg_deal_value)}
+              status={getKpiStatus(avgDealValue, KPI_TARGETS.avg_deal_value)}
               icon={<TrendingUp className="w-4 h-4" />}
             />
           </div>
@@ -3553,12 +3361,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     "ميزة ناقصة": { bar: "bg-cc-purple", dot: "bg-cc-purple" },
                     "توقيت": { bar: "bg-cc-blue", dot: "bg-cc-blue" },
                     "أخرى": { bar: "bg-muted-foreground", dot: "bg-muted-foreground" },
-                    "السعر مرتفع": { bar: "bg-cc-red", dot: "bg-cc-red" },
-                    "لا يحتاج الخدمة حالياً": { bar: "bg-cc-blue", dot: "bg-cc-blue" },
-                    "عنده نظام/منيو آخر": { bar: "bg-amber", dot: "bg-amber" },
-                    "لا يرد": { bar: "bg-orange-400", dot: "bg-orange-400" },
-                    "يريد ميزة غير موجودة": { bar: "bg-cc-purple", dot: "bg-cc-purple" },
-                    "بدون سبب (قبل التحديث)": { bar: "bg-muted-foreground/40", dot: "bg-muted-foreground/40" },
                   };
                   const defaultColor = { bar: "bg-cyan", dot: "bg-cyan" };
                   return Object.entries(lostReasons)
@@ -3586,28 +3388,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     });
                 })()}
               </div>
-              {lostDeals.length > 0 && (
-                <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {([["حسب الموظف", lostByRep], ["حسب المصدر", lostBySource]] as const).map(([title, rows]) => (
-                    <div key={title}>
-                      <p className="text-xs text-muted-foreground mb-2">{title}</p>
-                      <div className="space-y-1.5">
-                        {rows.slice(0, 6).map((r) => (
-                          <div key={r.name} className="text-[12px]">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-foreground">{r.name}</span>
-                              <span className="shrink-0 text-muted-foreground"><span className="font-bold text-cc-red">{r.count}</span> · {r.pct}%</span>
-                            </div>
-                            {r.topReason && <p className="text-[11px] text-muted-foreground/80 truncate">أكثر سبب: {r.topReason} ({r.topPct}%)</p>}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
               <div className="mt-5 pt-4 border-t border-border space-y-3">
-                <p className="text-xs text-muted-foreground">آخر المبيعات الخاسرة <span className="opacity-70">({lostDeals.length} — {formatMoney(totalLostValue)})</span></p>
+                <p className="text-xs text-muted-foreground">آخر المبيعات الخاسرة</p>
                 {lostDeals.length === 0 ? (
                   <p className="text-xs text-muted-foreground/60 text-center py-2">لا توجد صفقات خاسرة</p>
                 ) : (
@@ -3615,7 +3397,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     <div key={d.id} className="flex items-center justify-between bg-white/[0.02] rounded-[14px] p-3 border border-cc-red/10">
                       <div>
                         <p className="text-xs font-bold text-foreground">{d.client_name}</p>
-                        <p className="text-[12px] text-muted-foreground truncate max-w-[180px]">{d.loss_note || d.notes || ""}</p>
+                        <p className="text-[12px] text-muted-foreground truncate max-w-[180px]">{d.notes || d.loss_reason || ""}</p>
                         {d.loss_reason && (
                           <span className="inline-block mt-1 text-[12px] px-2 py-0.5 rounded-full bg-cc-red/10 text-cc-red">{d.loss_reason}</span>
                         )}
@@ -3729,19 +3511,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
               <Input
                 id="client_name"
                 value={form.client_name}
-                onChange={(e) => { setForm({ ...form, client_name: e.target.value }); if (nameError) setNameError(null); }}
-                placeholder="اسم المحل — أو رقم الجوال لو ما عنده محل (قبل التفاوض)"
-                className={nameError ? "border-red-500" : ""}
+                onChange={(e) => setForm({ ...form, client_name: e.target.value })}
+                placeholder="أدخل اسم العميل"
               />
-              {nameError ? (
-                <p className="text-[11px] text-red-400">{nameError}</p>
-              ) : form.client_name.trim() && !hasNameLetters(form.client_name) ? (
-                <p className="text-[11px] text-amber-400">
-                  {nameRequired(form.stage)
-                    ? `مرحلة «${form.stage}» تتطلب اسم المحل بالحروف`
-                    : "مقبول الرقم الحين — لما تنقل الصفقة لـ«تفاوض» لازم تكتب اسم المحل"}
-                </p>
-              ) : null}
             </div>
 
             {/* Phone + Value row */}
@@ -3752,27 +3524,10 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   id="client_phone"
                   value={form.client_phone}
                   onChange={(e) => setForm({ ...form, client_phone: e.target.value })}
-                  onBlur={(e) => { const p = normalizePhone(e.target.value); if (p !== form.client_phone) setForm((f) => ({ ...f, client_phone: p })); }}
                   placeholder="05xxxxxxxx"
                   dir="ltr"
-                  className={`text-right ${totalPhoneDuplicates > 0 ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
+                  className={`text-right ${phoneDuplicates.length > 0 ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
                 />
-                {renewalPhoneDuplicates.length > 0 && (
-                  <div className="rounded-md border border-sky-500/40 bg-sky-500/10 p-2 text-xs text-sky-700 dark:text-sky-300">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      الرقم موجود في التجديدات ({renewalPhoneDuplicates.length}) — عميل حالي
-                    </div>
-                    <ul className="mt-1 space-y-0.5">
-                      {renewalPhoneDuplicates.slice(0, 3).map((r) => (
-                        <li key={r.id} className="truncate">
-                          • <Link href={`/renewals?profile=${encodeURIComponent(r.customer_phone || r.customer_name)}`} className="font-mono font-bold underline hover:text-primary">{r.client_code || "عرض التجديد"}</Link>
-                          {" "}{r.customer_name} — {r.status}{r.assigned_rep ? ` · ${r.assigned_rep}` : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
                 {phoneDuplicates.length > 0 && (
                   <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
                     <div className="flex items-center gap-1.5 font-bold">
@@ -3800,7 +3555,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                 )}
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="deal_value">القيمة (ر.س){needsValueStage && <span className="text-red-400"> *</span>}</Label>
+                <Label htmlFor="deal_value">القيمة (ر.س)</Label>
                 <Input
                   id="deal_value"
                   type="number"
@@ -3959,7 +3714,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
             {/* Stage (dropdown) */}
             <div className="grid gap-1.5">
               <Label>المرحلة</Label>
-              <Select value={form.stage} onValueChange={(val) => val && changeStage(val)}>
+              <Select value={form.stage} onValueChange={(val) => val && setForm({ ...form, stage: val })}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="اختر المرحلة" />
                 </SelectTrigger>
@@ -3972,19 +3727,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
                 </SelectContent>
               </Select>
             </div>
-
-            {/* البند 2: سبب الخسارة — ملخص الاختيار مع زر تغيير */}
-            {isLostStage(form.stage) && (
-              <div className="flex items-center gap-2 rounded-md border border-cc-red/30 bg-cc-red/[0.06] px-3 py-2 text-xs">
-                <span className="text-muted-foreground">سبب الخسارة{rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null) && <span className="text-red-400"> *</span>}:</span>
-                <span className="font-bold text-foreground">
-                  {form.loss_reason ? `${form.loss_reason}${form.loss_reason === OTHER_REASON && form.loss_note ? ` — ${form.loss_note}` : ""}` : "لم يُحدد"}
-                </span>
-                <button type="button" onClick={() => { setLossError(null); setLossDialogOpen(true); }} className="mr-auto text-cyan hover:underline">
-                  {form.loss_reason ? "تغيير" : "اختر السبب"}
-                </button>
-              </div>
-            )}
 
             {/* Callback date — only when stage is "اعادة الاتصال في وقت اخر" */}
             {form.stage === "اعادة الاتصال في وقت اخر" && (
@@ -4002,28 +3744,21 @@ export function SalesSection({ salesType }: SalesPageProps) {
               </div>
             )}
 
-            {/* Plan (dropdown) — اختيار الباقة يقترح القيمة من سعرها في صفحة الباقات (قابلة للتعديل) */}
+            {/* Plan (dropdown) */}
             <div className="grid gap-1.5">
-              <Label htmlFor="deal-plan">الباقة{needsValueStage && <span className="text-red-400"> *</span>}</Label>
-              <Select value={form.plan} onValueChange={(val) => val && selectPlan(val)}>
-                <SelectTrigger id="deal-plan" className="w-full">
+              <Label>الباقة</Label>
+              <Select value={form.plan} onValueChange={(val) => val && setForm({ ...form, plan: val })}>
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="اختر الباقة" />
                 </SelectTrigger>
                 <SelectContent>
-                  {planOptions.map((p) => (
+                  {PLANS.map((p) => (
                     <SelectItem key={p} value={p}>
-                      {p}{pkgPriceMap.get(p.toLowerCase().trim()) ? ` — ${formatMoney(pkgPriceMap.get(p.toLowerCase().trim()) || 0)}` : ""}
+                      {p}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {needsValueStage && !valueError && missingValueFields(form).length > 0 && (
-                <p className="text-[11px] text-amber-400">
-                  {rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null)
-                    ? `مرحلة «${form.stage}» تتطلب الباقة والقيمة المتوقعة قبل الحفظ`
-                    : "صفقة قديمة: تقدر تحفظ، بس كمّل الباقة والقيمة عشان تنحسب في الأنبوب"}
-                </p>
-              )}
             </div>
 
             {/* Category (optional free text) */}
@@ -4060,70 +3795,12 @@ export function SalesSection({ salesType }: SalesPageProps) {
 
           </div>
 
-          {valueError && (
-            <div className="flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs text-red-300">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{valueError}</span>
-            </div>
-          )}
-
           <DialogFooter>
             <Button variant="outline" onClick={() => setModalOpen(false)}>
               إلغاء
             </Button>
             <Button onClick={() => handleSave()} disabled={saving}>
               {saving ? "جاري الحفظ..." : editingId ? "حفظ التعديلات" : "إضافة المبيع"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── البند 2: نافذة سبب الخسارة ─── */}
-      <Dialog open={lossDialogOpen} onOpenChange={setLossDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>ليش خسرنا العميل؟</DialogTitle>
-            <DialogDescription>
-              اختر السبب الأقرب — هذا اللي يبني «تحليل المبيعات الخاسرة». لو اخترت «أخرى» اكتب السبب.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-wrap gap-2">
-            {LOSS_REASONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => { setForm((f) => ({ ...f, loss_reason: r })); setLossError(null); }}
-                className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
-                  form.loss_reason === r ? "border-cc-red bg-cc-red/15 font-bold text-cc-red" : "border-border text-muted-foreground hover:border-muted-foreground"
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-          {form.loss_reason === OTHER_REASON && (
-            <textarea
-              value={form.loss_note}
-              onChange={(e) => { setForm((f) => ({ ...f, loss_note: e.target.value })); setLossError(null); }}
-              placeholder="اكتب السبب بالتفصيل (إجباري مع «أخرى»)"
-              rows={2}
-              autoFocus
-              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none"
-            />
-          )}
-          {lossError && <p className="text-xs text-red-400">{lossError}</p>}
-          <DialogFooter>
-            {!rulesApply(editingId ? deals.find((d) => d.id === editingId)?.created_at : null) && (
-              <Button variant="outline" onClick={() => setLossDialogOpen(false)}>تخطي (صفقة قديمة)</Button>
-            )}
-            <Button
-              onClick={() => {
-                const err = reasonError(form.loss_reason, form.loss_note);
-                if (err) { setLossError(err); return; }
-                setLossDialogOpen(false);
-              }}
-            >
-              تأكيد السبب
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -4138,10 +3815,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
               الرقم مضاف مسبقاً
             </DialogTitle>
             <DialogDescription>
-              الرقم <span dir="ltr" className="font-mono">{formatPhone(form.client_phone)}</span> مسجل مسبقاً
-              {phoneDuplicates.length > 0 ? ` في ${phoneDuplicates.length} صفقة` : ""}
-              {renewalPhoneDuplicates.length > 0 ? `${phoneDuplicates.length > 0 ? " و" : " في "}${renewalPhoneDuplicates.length} تجديد` : ""}
-              . راجع السجل ومسؤوله قبل ما {editingId ? "تحفظ" : "تضيف"} — هل تبي تكمل؟
+              الرقم <span dir="ltr" className="font-mono">{formatPhone(form.client_phone)}</span> مسجل مسبقاً في {phoneDuplicates.length} صفقة. هل ترغب في {editingId ? "حفظه" : "إضافته"}؟
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-1 text-sm max-h-48 overflow-y-auto">
@@ -4160,17 +3834,6 @@ export function SalesSection({ salesType }: SalesPageProps) {
               </li>
             ))}
           </ul>
-          {renewalPhoneDuplicates.length > 0 && (
-            <ul className="space-y-1 text-sm max-h-32 overflow-y-auto">
-              {renewalPhoneDuplicates.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-1.5 rounded border border-sky-500/30 px-2 py-1">
-                  <span className="font-mono font-bold text-sky-400">{r.client_code || "تجديد"}</span>
-                  <span>{r.customer_name}</span>
-                  <span className="text-xs text-muted-foreground">التجديدات · {r.status}{r.assigned_rep ? ` · ${r.assigned_rep}` : ""}</span>
-                </li>
-              ))}
-            </ul>
-          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDupConfirmOpen(false)}>
               إلغاء

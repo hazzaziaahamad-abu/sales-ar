@@ -1,8 +1,5 @@
 "use client";
 
-import { RULES_START } from "@/lib/deal-rules";
-import { effectiveWorkDays, prevWorkday } from "@/lib/daily-tasks/shared";
-import { shiftFor, type ShiftConfig } from "@/lib/shifts";
 import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -40,8 +37,7 @@ const KPI_TARGETS_KEY = `${KEY_PREFIX}_kpi_targets`;
 interface DailyPlanLite {
   user_name: string;
   plan_date: string;
-  priorities: { key: string; title: string; done?: boolean | null; reason?: string | null }[];
-  finished_at?: string | null;
+  priorities: { key: string; title: string }[];
 }
 /** البنود اللي أجّلها المدير من «قائمة الإجراءات»: مفتاح البند → تاريخ رجوعه (YYYY-MM-DD). */
 const SNOOZE_KEY = `${KEY_PREFIX}_action_snooze`;
@@ -135,16 +131,13 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
   const canEdit = (member: string) => isManager || myMember === member;
   // الموظف يشوف كرته أول — المدير بالترتيب الثابت
   const cardOrder = !isManager && myMember ? [myMember, ...TEAM.filter((m) => m !== myMember)] : TEAM;
-  // من بداية الأسبوع أو قبل ٥ أيام (أيهما أسبق) — يغطي «آخر يوم عمل» بعد الإجازات
-  const fromDay = [weekStart(date), addDays(date, -5)].sort()[0];
+  const fromDay = [weekStart(date), prevDay(date)].sort()[0];
 
   // أولويات «مهام اليوم» (★ في «يومي») — مصدر «أهم 3 أشياء» الوحيد لمن هو ضمن أقسام مهام اليوم.
   // نجلبها من أول الأسبوع عشان نقيّم الالتزام تلقائياً: الأولوية «نُفّذت» لو كتب عنها في سجل المتابعة ذاك اليوم.
   const [dailyPlans, setDailyPlans] = useState<DailyPlanLite[]>([]);
   const [deptMembers, setDeptMembers] = useState<string[]>([]);
   const [people, setPeople] = useState<{ user_id: string; name: string }[]>([]);
-  const [workDays, setWorkDays] = useState<number[] | null>(null);
-  const [shifts, setShifts] = useState<ShiftConfig | null>(null);
   useEffect(() => {
     let alive = true;
     fetch(`/api/daily-tasks/team?date=${date}&from=${fromDay}`, { cache: "no-store" })
@@ -155,8 +148,6 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
         setDailyPlans(ok ? d.plans ?? [] : []);
         setDeptMembers(ok ? d.members ?? [] : []);
         setPeople(ok ? d.people ?? [] : []);
-        setWorkDays(ok && Array.isArray(d.workDays) ? d.workDays : null);
-        setShifts(ok && d.shifts ? d.shifts : null);
       })
       .catch(() => { if (alive) { setDailyPlans([]); setDeptMembers([]); setPeople([]); } });
     return () => { alive = false; };
@@ -189,17 +180,11 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
   /** الموظف ضمن أقسام «مهام اليوم» → أولوياته تُختار من «يومي» بدل الكتابة هنا */
   const usesDailyTasks = (member: string) => deptMembers.some((n) => memberOf(n) === member);
   /** أولويات يوم معيّن مع حالة التنفيذ التلقائية */
-  // البند 5: الموظف يأشّر كل أولوية عند إنهاء يومه (تمت/لم تتم + سبب) — هذا المرجع.
-  // الأيام من تاريخ الإطلاق وبعده: غير المؤشَّر = لم تتم. الأيام الأقدم: تقييم تلقائي من سجل المتابعة كما كان.
   const evaluatedPriorities = (member: string, day: string) => {
     const plan = planOf(member, day);
     if (!plan) return null;
-    const marked = plan.priorities.some((p) => typeof p.done === "boolean");
-    if (marked || day >= RULES_START) {
-      return plan.priorities.map((p) => ({ title: p.title, done: p.done === true, reason: p.reason ?? null }));
-    }
     const followed = new Set(kpis?.members[member]?.followedByDay[day] ?? []);
-    return plan.priorities.map((p) => ({ title: p.title, done: followed.has(p.key.split(":")[1]), reason: null }));
+    return plan.priorities.map((p) => ({ title: p.title, done: followed.has(p.key.split(":")[1]) }));
   };
 
   const load = useCallback(async () => {
@@ -318,18 +303,8 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
   const isToday = date === todayLocal();
   const winning = followupsHit === TEAM.length;
 
-  // البند 7: «أمس» = آخر يوم عمل للموظف (شفته المضبوط، وإلا أيام عمل المنشأة؛ الجمعة إجازة افتراضياً)
-  const yesterdayOf = (member: string) => {
-    const days = shifts && Object.keys(shifts.byName).some((k) => memberOf(k) === member)
-      ? shiftFor(Object.keys(shifts.byName).find((k) => memberOf(k) === member), shifts).days
-      : effectiveWorkDays(workDays);
-    return prevWorkday(date, days);
-  };
-  const yesterdayLabel = (member: string) => {
-    const y = yesterdayOf(member);
-    return y === prevDay(date) ? "أمس" : `آخر يوم عمل (${new Date(`${y}T12:00:00Z`).toLocaleDateString("ar-SA", { weekday: "long", timeZone: "UTC" })})`;
-  };
-  const yesterdayEntry = (member: string) => week.find((r) => keyDate(r.key) === yesterdayOf(member) && keyMember(r.key) === member)?.value;
+  const yesterday = prevDay(date);
+  const yesterdayEntry = (member: string) => week.find((r) => keyDate(r.key) === yesterday && keyMember(r.key) === member)?.value;
 
   function setCommitmentText(member: string, i: number, text: string) {
     const list = [...(entries[member]?.commitments ?? [])];
@@ -341,7 +316,7 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
   function markCommitment(member: string, i: number, done: boolean) {
     const list = [...(yesterdayEntry(member)?.commitments ?? [])];
     list[i] = { ...list[i], done: list[i].done === done ? undefined : done };
-    save(member, { commitments: list }, yesterdayOf(member));
+    save(member, { commitments: list }, yesterday);
   }
 
   // ── لوحة الأسبوع ──
@@ -513,8 +488,6 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
             const k = kpis.members[member];
             const role = MEMBER_ROLES[member];
             const metGoal = k.values.followups >= tgt(member, "followups");
-            const yesterday = yesterdayOf(member);
-            const yLabel = yesterdayLabel(member);
             const y = yesterdayEntry(member);
             const yCommitments = y?.commitments ?? [];
             const yAuto = evaluatedPriorities(member, yesterday);
@@ -565,34 +538,34 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
                   {/* أمس: أرقام تلقائية + تقييم التزامات أمس */}
                   <div className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-3">
                     <div className="text-xs text-muted-foreground">
-                      {yLabel}: <span className={`font-medium ${yFollowups >= tgt(member, "followups") ? "text-emerald-400" : "text-foreground"}`}>{yFollowups} متابعة</span>
+                      أمس: <span className={`font-medium ${yFollowups >= tgt(member, "followups") ? "text-emerald-400" : "text-foreground"}`}>{yFollowups} متابعة</span>
                       <span className="opacity-60"> / {tgt(member, "followups")}</span>
                     </div>
                     {closedYesterday.length > 0 && (
                       <div className="text-xs text-emerald-400 mt-1">
-                        صفقات منجزة {yLabel}: <span className="font-bold">{closedYesterday.length}</span> · {formatMoneyFull(closedYesterday.reduce((s, d) => s + d.deal_value, 0))}
+                        صفقات منجزة أمس: <span className="font-bold">{closedYesterday.length}</span> · {formatMoneyFull(closedYesterday.reduce((s, d) => s + d.deal_value, 0))}
                         <span className="text-muted-foreground"> — {closedYesterday.map((d) => d.client_name + (d.helpers.length ? ` (بمساعدة ${d.helpers.join("، ")})` : "")).join("، ")}</span>
                       </div>
                     )}
                     {helpedYesterday.length > 0 && (
                       <div className="text-xs text-cyan-400 mt-1">
-                        ساعدت في إغلاق {yLabel}: {helpedYesterday.map((d) => `${d.client_name}${d.owner ? ` (${d.owner})` : ""}`).join("، ")}
+                        ساعدت في إغلاق أمس: {helpedYesterday.map((d) => `${d.client_name}${d.owner ? ` (${d.owner})` : ""}`).join("، ")}
                       </div>
                     )}
                     {yAuto && (
                       <div className="space-y-1 mt-2">
-                        <div className="text-[11px] text-muted-foreground">أولويات {yLabel} ★ — {yesterday >= RULES_START ? "حسب تأشير الموظف عند إنهاء يومه" : "تقييم تلقائي من سجل المتابعة"}</div>
+                        <div className="text-[11px] text-muted-foreground">أولويات أمس ★ — تقييم تلقائي من سجل المتابعة</div>
                         {yAuto.map((p, i) => (
                           <div key={i} className={`flex items-center justify-between gap-2 text-sm ${p.done ? "text-emerald-400" : "text-red-400"}`}>
-                            <span className={p.done ? "" : "line-through"}>{p.title}{!p.done && p.reason ? <span className="text-amber-400 no-underline"> — {p.reason}</span> : null}</span>
-                            <span className="shrink-0 text-xs">{p.done ? "✅ تمت" : "❌ لم تتم"}</span>
+                            <span className={p.done ? "" : "line-through"}>{p.title}</span>
+                            <span className="shrink-0 text-xs">{p.done ? "✅ تابعها" : "❌ ما تابعها"}</span>
                           </div>
                         ))}
                       </div>
                     )}
                     {!yAuto && yCommitments.length > 0 && (
                       <div className="space-y-1 mt-2">
-                        <div className="text-[11px] text-muted-foreground">التزامات {yLabel} — هل نُفّذت؟</div>
+                        <div className="text-[11px] text-muted-foreground">التزامات أمس — هل نُفّذت؟</div>
                         {yCommitments.map((c, i) => (
                           <div key={i} className="flex items-center justify-between gap-2">
                             <span className={`text-sm ${c.done === true ? "text-emerald-400" : c.done === false ? "text-red-400 line-through" : "text-foreground"}`}>
@@ -719,7 +692,7 @@ function TeamTodayTab({ isManager }: { isManager: boolean }) {
             </tbody>
           </table>
         </div>
-        <p className="text-[11px] text-muted-foreground mt-2">أيام تحقيق المتابعة: الأيام اللي وصل فيها الموظف لهدف المتابعات (الجمعة مستثناة). إنجازات الشهر: إغلاقات + مساعدات + تجديدات محصّلة. الالتزام: الأولويات المنجزة ÷ المكتوبة (من تأشير الموظف عند إنهاء يومه).</p>
+        <p className="text-[11px] text-muted-foreground mt-2">أيام تحقيق المتابعة: الأيام اللي وصل فيها الموظف لهدف المتابعات (الجمعة مستثناة). إنجازات الشهر: إغلاقات + مساعدات + تجديدات محصّلة. الالتزام: نسبة «أهم 3 أشياء» المنفّذة فعلاً.</p>
       </div>
     </div>
   );
