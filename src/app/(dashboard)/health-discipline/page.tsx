@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FlaskConical, HeartPulse, Settings, Timer } from "lucide-react";
+import { CalendarRange, FlaskConical, HeartPulse, Settings, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,6 +13,7 @@ import { HealthSettings } from "@/components/health/health-settings";
 import { DisciplineTab } from "@/components/health/discipline-tab";
 import { CoachInbox } from "@/components/health/coach-inbox";
 import { CoachChat } from "@/components/health/coach-chat";
+import { WeeklyTab } from "@/components/health/weekly-review";
 
 /**
  * «صحتي وانضباطي» — قسم شخصي للمالك فقط.
@@ -20,7 +21,7 @@ import { CoachChat } from "@/components/health/coach-chat";
  * اختبار بمحاكاة الوقت: /health-discipline?at=2026-12-08T17:45
  */
 
-type Tab = "health" | "discipline" | "settings";
+type Tab = "health" | "discipline" | "week" | "settings";
 
 export default function HealthDisciplinePage() {
   const { user, isImpersonating, loading } = useAuth();
@@ -40,7 +41,7 @@ function OwnerView() {
   // روابط المدرب: ?tab=discipline (#review). OwnerView يُرسم بالمتصفح فقط (بعد تحميل الهوية).
   const [tab, setTab] = useState<Tab>(() => {
     const t = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab");
-    return t === "discipline" || t === "settings" ? t : "health";
+    return t === "discipline" || t === "week" || t === "settings" ? t : "health";
   });
   const { clock } = data;
 
@@ -66,12 +67,13 @@ function OwnerView() {
         {([
           ["health", "الصحة", HeartPulse],
           ["discipline", "الانضباط", Timer],
+          ["week", "الأسبوع", CalendarRange],
           ["settings", "الإعدادات", Settings],
         ] as const).map(([k, label, Icon]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-bold transition-colors",
+            className={cn("flex min-w-0 flex-1 items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition-colors sm:gap-1.5 sm:text-sm",
               tab === k ? "bg-rose-500/15 text-rose-300" : "text-muted-foreground hover:text-foreground")}>
-            <Icon className="h-4 w-4" /> {label}
+            <Icon className="h-4 w-4 shrink-0" /> <span className="truncate">{label}</span>
           </button>
         ))}
       </nav>
@@ -88,13 +90,15 @@ function OwnerView() {
         <div className="space-y-3"><Skeleton className="h-20 w-full" /><Skeleton className="h-72 w-full" /><Skeleton className="h-64 w-full" /></div>
       ) : tab === "health" ? (
         <HealthTab data={data} />
+      ) : tab === "week" ? (
+        <WeeklyTab health={data} />
       ) : tab === "settings" ? (
         <HealthSettings data={data} />
       ) : (
         <DisciplineTab health={data} />
       )}
 
-      {!data.loading && tab !== "settings" && <CoachChat />}
+      {!data.loading && (tab === "health" || tab === "discipline") && <CoachChat />}
     </div>
   );
 }

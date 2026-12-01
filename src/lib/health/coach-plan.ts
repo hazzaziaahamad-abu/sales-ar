@@ -171,7 +171,7 @@ export function dueMessages(s: CoachState, now: Date): PlannedMessage[] {
         push({ kind: "weigh_in", day: ymd, type: "scheduled", ...weighInText(), dueAt: at(ymd, wake + 15), expiresAt: at(ymd, 12 * 60) });
       }
       // الجمعة مساءً: المراجعة الأسبوعية — الجمعة كلها محمية، فتتأجل تلقائياً لصباح السبت
-      push({ kind: "weekly_review", day: ymd, type: "scheduled", ...weeklyText(weeklySummary(s, ymd)), dueAt: at(ymd, 21 * 60), expiresAt: at(addDays(ymd, 1), 14 * 60) });
+      push({ kind: "weekly_review", day: ymd, type: "scheduled", ...weeklyText(weeklySummary(s, ymd)), url: `${PATH}?tab=week`, dueAt: at(ymd, 21 * 60), expiresAt: at(addDays(ymd, 1), 14 * 60) });
     }
   }
 
