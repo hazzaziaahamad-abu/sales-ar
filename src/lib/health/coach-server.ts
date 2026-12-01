@@ -108,9 +108,11 @@ export async function runCoach(now: Date, opts: { dry?: boolean; userId?: string
     };
 
     // ١) المستحق ولم يُنشأ بعد
-    const { data: existing } = await supabaseAdmin.from("coach_messages").select("kind, day")
-      .eq("user_id", owner.id).or(`day.gte.${addDays(today, -2)},kind.like.postpone_twice:%`);
-    const seen = new Set((existing ?? []).map((e) => (e.kind.startsWith("postpone_twice:") ? e.kind : `${e.kind}|${e.day}`)));
+    const [{ data: recent }, { data: twice }] = await Promise.all([
+      supabaseAdmin.from("coach_messages").select("kind, day").eq("user_id", owner.id).gte("day", addDays(today, -2)),
+      supabaseAdmin.from("coach_messages").select("kind, day").eq("user_id", owner.id).like("kind", "postpone\\_twice:%"),
+    ]);
+    const seen = new Set([...(recent ?? []), ...(twice ?? [])].map((e) => (e.kind.startsWith("postpone_twice:") ? e.kind : `${e.kind}|${e.day}`)));
     const fresh = dueMessages(state, now).filter((m) => !seen.has(m.kind.startsWith("postpone_twice:") ? m.kind : `${m.kind}|${m.day}`));
 
     const rows = fresh.flatMap((m: PlannedMessage) => {
