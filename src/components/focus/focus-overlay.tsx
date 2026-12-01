@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pause, Play, Plus, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SLICE_KINDS, type FocusSlice } from "@/lib/focus-slices";
+import { endFocusRow, updateTask } from "@/lib/health/discipline-db";
 import {
-  DEFAULT_MINUTES, MINUTE_PRESETS, SLICES_CHANGED_EVENT,
+  DEFAULT_MINUTES, MINUTE_PRESETS, PERSONAL_TASKS_CHANGED_EVENT, SLICES_CHANGED_EVENT,
   elapsedMs, endFocus, startFocus, updateFocus, useFocusActive, useFocusSession,
 } from "@/lib/focus-session";
 
@@ -106,10 +107,22 @@ export function FocusOverlay() {
   const R = 120, C = 2 * Math.PI * R;
 
   const finish = async (done: boolean) => {
-    if (!done && !confirm("إنهاء الجلسة بدون ما تعلّم الشريحة منجزة؟")) return;
+    if (!done && !confirm(s.personal ? "إنهاء الجلسة بدون ما تعلّم المهمة منجزة؟" : "إنهاء الجلسة بدون ما تعلّم الشريحة منجزة؟")) return;
     setBusy(done ? "done" : "end");
     setError(null);
     try {
+      if (s.personal) {
+        // «ابدأ الحين» من «صحتي وانضباطي»: نسجّل الجلسة ونعلّم المهمة
+        await endFocusRow(s.personal.userId, s.sliceId, minutesSpent, done);
+        if (done) await updateTask(s.personal.userId, s.personal.taskId, { done_at: new Date().toISOString() });
+        endFocus();
+        window.dispatchEvent(new Event(PERSONAL_TASKS_CHANGED_EVENT));
+        if (done) {
+          setCelebrate(`انتهت ✓ — ${num(Math.max(1, minutesSpent))} دقيقة تركيز`);
+          setTimeout(() => setCelebrate(null), 3500);
+        }
+        return;
+      }
       if (done || minutesSpent > 0) {
         const res = await fetch(`/api/focus-slices/${s.sliceId}`, {
           method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -148,7 +161,7 @@ export function FocusOverlay() {
       <div className="relative flex items-center justify-between px-5 pt-4">
         <span className={cn("text-xs font-bold px-3 py-1 rounded-full border",
           s.kind === "deep" ? "bg-orange-500/15 text-orange-300 border-orange-400/30" : "bg-sky-500/10 text-sky-300 border-sky-400/25")}>
-          {k.icon} وضع التركيز · {k.label}
+          {s.personal ? "⚡ افعلها الآن" : <>{k.icon} وضع التركيز · {k.label}</>}
         </span>
         <span className="text-[11px] text-muted-foreground">🔕 التذكيرات مؤجلة لين تخلص</span>
       </div>

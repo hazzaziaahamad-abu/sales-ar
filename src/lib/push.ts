@@ -1,9 +1,14 @@
 // إرسال إشعارات الجوال (Web Push). المفاتيح من جدول push_config (service role فقط).
 import webpush from "web-push";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { quietFor } from "@/lib/health/quiet-server";
 
 export interface PushConfig { vapid_public: string; vapid_private: string; vapid_subject: string; cron_secret: string }
-export interface PushPayload { title: string; body?: string; url?: string; tag?: string }
+export interface PushPayload {
+  title: string; body?: string; url?: string; tag?: string;
+  /** تصعيد عاجل من النظام — يتجاوز أوقات صمت المالك (وقت الأسرة وبعد ٢١:٣٠). */
+  urgent?: boolean;
+}
 
 let cached: { cfg: PushConfig; at: number } | null = null;
 
@@ -17,6 +22,20 @@ export async function getPushConfig(): Promise<PushConfig | null> {
 
 /** يرسل لكل أجهزة المستخدم، ويحذف الاشتراكات المنتهية (404/410). يرجع عدد الأجهزة اللي وصلها. */
 export async function sendPushToUser(userId: string, payload: PushPayload): Promise<number> {
+  // «صحتي وانضباطي»: أثناء وقت الأسرة وبعد ٢١:٣٠ ما يوصل المالك أي إشعار — يتأجل لنهاية الصمت.
+  if (!payload.urgent) {
+    const q = await quietFor(userId).catch(() => null);
+    if (q?.quiet && q.until) {
+      await supabaseAdmin.from("push_queue").insert({
+        user_id: userId, tag: `deferred:${payload.tag ?? "push"}`, send_at: q.until.toISOString(),
+        title: payload.title, body: payload.body ?? null, url: payload.url ?? null,
+      });
+      return 0;
+    }
+  }
+  const { urgent: _urgent, ...rest } = payload;
+  void _urgent;
+  payload = rest;
   const cfg = await getPushConfig();
   if (!cfg) return 0;
   const { data: subs } = await supabaseAdmin.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", userId);

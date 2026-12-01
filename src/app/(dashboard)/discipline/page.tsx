@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { StreakBeads, WaxSeal } from "@/components/ui/wax-seal";
 import { createClient } from "@/lib/supabase/client";
 import { getOrgId, fetchWatchlist, resolveWatchlistItem } from "@/lib/supabase/db";
 import type { WatchlistItem } from "@/lib/supabase/db";
@@ -395,25 +396,7 @@ export default function DisciplinePage() {
           </div>
           {/* Streak beads */}
           <div>
-            <div className="flex gap-1.5 items-center">
-              {last7.map((date) => {
-                const filled = sealedDates.has(date);
-                return (
-                  <div
-                    key={date}
-                    title={formatDateAr(date)}
-                    className="w-4 h-4 rounded-full border transition-all duration-300"
-                    style={{
-                      background: filled
-                        ? "radial-gradient(circle at 35% 30%, #F0D580, #D4AF37 70%)"
-                        : "#241B3D",
-                      borderColor: filled ? "#D4AF37" : "#352A57",
-                      boxShadow: filled ? "0 0 10px rgba(212,175,55,.55)" : "none",
-                    }}
-                  />
-                );
-              })}
-            </div>
+            <StreakBeads dates={last7} filled={sealedDates} titleOf={formatDateAr} />
             <p className="text-xs mt-1.5" style={{ color: "#AFA0C9" }}>
               التزام متواصل: <b style={{ color: "#F0D580", fontFamily: "Cairo, sans-serif" }}>{streak}</b> يوم
             </p>
@@ -656,20 +639,9 @@ export default function DisciplinePage() {
         >
           {/* Wax seal */}
           {sealed && (
-            <div
-              className="flex items-center justify-center rounded-full text-2xl font-extrabold"
-              style={{
-                width: "92px",
-                height: "92px",
-                background: "radial-gradient(circle at 35% 30%, #F0D580, #D4AF37 55%, #8a6c1c 100%)",
-                color: "#2A1F45",
-                fontFamily: "Cairo, sans-serif",
-                boxShadow: "0 6px 22px rgba(212,175,55,.4), inset 0 0 0 4px rgba(255,255,255,.15)",
-                transform: "rotate(-8deg)",
-              }}
-            >
+            <WaxSeal className="text-2xl">
               <Flame className="w-8 h-8" />
-            </div>
+            </WaxSeal>
           )}
 
           <button

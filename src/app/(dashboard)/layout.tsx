@@ -41,6 +41,7 @@ function showBrowserNotif({ title, body, mention }: BrowserNotif) {
   };
 }
 import { FocusGate, FocusOverlay } from "@/components/focus/focus-overlay";
+import { OwnerWatchers } from "@/components/health/owner-watchers";
 import { EveningPlanPrompt } from "@/components/focus/evening-plan";
 import { WorkDayWatcher, WorkHoursBanner } from "@/components/work/work-day";
 import { PushRefresher } from "@/components/push/push-card";
@@ -50,7 +51,7 @@ import { isFocusActive, useFocusActive } from "@/lib/focus-session";
 // my-day: صفحة كل موظف («يومي») — تعرض بياناته هو فقط
 const ALWAYS_ALLOWED_SLUGS = ["urgent-followup", "mentions", "daily-tasks", "my-day", "integrations"];
 // صفحات للسوبر أدمن فقط حتى لو الصلاحية مفعّلة للموظف
-const SUPER_ONLY_SLUGS = ["finance", "ticket-followups"];
+const SUPER_ONLY_SLUGS = ["finance", "ticket-followups", "health-discipline"];
 
 /**
  * أول صفحة داخل المنصة يقدر الموظف يفتحها فعلاً — بمسارها الحقيقي من القائمة (الـslug مو دايماً
@@ -855,6 +856,7 @@ export default function DashboardLayout({
         <TeamCelebrationToast />
         <EveningPlanPrompt />
         <WorkDayWatcher />
+        <OwnerWatchers />
       </FocusGate>
       <FocusOverlay />
       <PushRefresher />

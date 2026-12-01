@@ -60,6 +60,7 @@ import {
   Flower2,
   PenTool,
   Link2,
+  HeartPulse,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
@@ -73,6 +74,8 @@ import { useHuddleManagers } from "@/lib/huddle-managers";
 export const NAV_ITEMS = [
   // هام جداً — ظاهرة لكل الموظفين دائماً (بدون صلاحية) عشان ما تضيع متابعة انتظار الدفع / التجريبي / التجهيز
   { label: "يومي", href: "/my-day", slug: "my-day", icon: Sun, color: "amber", group: "عام", alwaysVisible: true },
+  // شخصي للمالك فقط (السوبر أدمن) — محمي بـ RLS is_owner()
+  { label: "صحتي وانضباطي", href: "/health-discipline", slug: "health-discipline", icon: HeartPulse, color: "rose", group: "عام", superOnly: true },
   { label: "هام جداً للمتابعة اليومية", href: "/urgent-followup", slug: "urgent-followup", icon: Siren, color: "red", group: "عام", alwaysVisible: true, urgent: true },
   { label: "المتابعة اليومية", href: "/daily-huddle", slug: "daily-huddle", icon: CalendarCheck, color: "violet", group: "عام" },
   // للمدير: تقارير «مهام اليوم» + الأهداف والإعدادات
