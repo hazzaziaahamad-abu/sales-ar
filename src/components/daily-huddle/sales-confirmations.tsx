@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   fetchDeals, fetchRenewals, getEditableContent, saveEditableContent, getEditableContentRange,
 } from "@/lib/supabase/db";
-import { formatMoneyFull, saudiDateStr } from "@/lib/utils/format";
+import { saudiDateStr } from "@/lib/utils/format";
 import type { Deal, Renewal } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -255,8 +255,10 @@ export function SalesConfirmations({ canConfirm, month, year }: { canConfirm: bo
               <div className="bg-amber-500" style={{ width: `${pendingPct}%` }} />
               <div className="bg-red-500/70" style={{ width: `${Math.max(0, 100 - confirmedPct - pendingPct)}%` }} />
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1.5">
-              تم تأكيد <span className="text-emerald-400 font-bold">{confirmedPct}%</span> من مبالغ الشهر · بانتظار التأكيد <span className="text-amber-400 font-bold">{pendingPct}%</span>
+            <p className="text-[12px] text-muted-foreground mt-1.5">
+              تم التأكيد <span className="text-emerald-400 font-bold font-mono">{exactMoney(monthStats.confirmedAmount)}</span>
+              {" "}من أصل <span className="text-foreground font-bold font-mono">{exactMoney(monthStats.amount)}</span>
+              {" "}· باقي بانتظار التأكيد <span className="text-amber-400 font-bold font-mono">{exactMoney(monthStats.pendingAmount)}</span>
             </p>
           </div>
         )}
@@ -266,10 +268,10 @@ export function SalesConfirmations({ canConfirm, month, year }: { canConfirm: bo
           <div className="mt-3 pt-3 border-t border-white/[0.06]">
             <p className="text-[11px] font-bold text-muted-foreground mb-2">إحصائيات اليوم المختار</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <Stat label="مبيعات اليوم" value={String(stats.total)} sub={formatMoneyFull(stats.amount)} tone="text-foreground" />
-              <Stat label="بانتظار التأكيد" value={String(stats.pending)} sub={formatMoneyFull(stats.pendingAmount)} tone={stats.pending ? "text-amber-400" : "text-muted-foreground"} />
-              <Stat label="مؤكدة" value={String(stats.confirmed)} sub={formatMoneyFull(stats.confirmedAmount)} tone="text-emerald-400" />
-              <Stat label="مرفوضة" value={String(stats.rejected)} sub={formatMoneyFull(stats.rejectedAmount)} tone={stats.rejected ? "text-red-400" : "text-muted-foreground"} />
+              <Stat label="مبيعات اليوم" value={String(stats.total)} sub={exactMoney(stats.amount)} tone="text-foreground" />
+              <Stat label="بانتظار التأكيد" value={String(stats.pending)} sub={exactMoney(stats.pendingAmount)} tone={stats.pending ? "text-amber-400" : "text-muted-foreground"} />
+              <Stat label="مؤكدة" value={String(stats.confirmed)} sub={exactMoney(stats.confirmedAmount)} tone="text-emerald-400" />
+              <Stat label="مرفوضة" value={String(stats.rejected)} sub={exactMoney(stats.rejectedAmount)} tone={stats.rejected ? "text-red-400" : "text-muted-foreground"} />
             </div>
           </div>
         )}
@@ -326,7 +328,7 @@ export function SalesConfirmations({ canConfirm, month, year }: { canConfirm: bo
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-sm font-bold font-mono text-foreground">{formatMoneyFull(s.amount)}</span>
+                    <span className="text-sm font-bold font-mono text-foreground">{exactMoney(s.amount)}</span>
                     {c ? (
                       <span className={`text-[11px] font-bold px-2 py-1 rounded-full ${c.status === "confirmed" ? "bg-emerald-500/15 text-emerald-400" : "bg-red-500/15 text-red-400"}`}>
                         {c.status === "confirmed" ? "مؤكدة ✓" : "مرفوضة"}
@@ -391,11 +393,16 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
+// الرقم بالضبط بدون فواصل أو اختصار، مثل 21955 ر.س
+function exactMoney(value: number): string {
+  return `${value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 2 })} ر.س`;
+}
+
 function BigStat({ label, amount, count, tone, border }: { label: string; amount: number; count: number; tone: string; border: string }) {
   return (
     <div className={`rounded-xl p-3 bg-white/[0.03] border ${border}`}>
       <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className={`text-base sm:text-lg font-extrabold font-mono mt-0.5 ${tone}`}>{formatMoneyFull(amount)}</p>
+      <p className={`text-base sm:text-lg font-extrabold font-mono mt-0.5 ${tone}`}>{exactMoney(amount)}</p>
       <p className="text-[10px] text-muted-foreground/70">{count} عملية</p>
     </div>
   );
