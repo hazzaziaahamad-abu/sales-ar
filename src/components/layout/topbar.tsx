@@ -41,7 +41,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
 const TIME_FILTERS: TimeFilter[] = ["اليوم", "الأسبوع", "الشهر", "الكل"];
 
 /** صفحات لها فلتر فترة خاص فيها — نخفي فلتر الفترة والشهور العام عشان ما يتكرر. */
-const PAGES_WITH_OWN_PERIOD = new Set(["/meetings", "/meeting-plans"]);
+const PAGES_WITH_OWN_PERIOD = new Set(["/meetings", "/meeting-plans", "/finance"]);
 
 interface TopbarProps {
   unreadCount?: number;

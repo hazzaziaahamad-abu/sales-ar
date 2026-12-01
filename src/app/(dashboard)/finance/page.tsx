@@ -26,6 +26,9 @@ import {
 } from "@/components/ui/dialog";
 import {
   Banknote,
+  CalendarDays,
+  ChevronRight,
+  ChevronLeft,
   TrendingUp,
   Target,
   BarChart3,
@@ -143,8 +146,25 @@ function FinanceContent() {
   });
 
   const now = new Date();
-  const selectedMonth = activeMonthIndex?.month ?? (now.getMonth() + 1);
-  const selectedYear = activeMonthIndex?.year ?? now.getFullYear();
+  /* فلتر الشهر الخاص بالمالية — يطبّق على النظرة المالية والمصروفات وتأكيدات المبيعات */
+  const [period, setPeriod] = useState(() => {
+    const t = saudiDateStr(new Date());
+    return activeMonthIndex ?? { month: Number(t.slice(5, 7)), year: Number(t.slice(0, 4)) };
+  });
+  const selectedMonth = period.month;
+  const selectedYear = period.year;
+  const currentPeriod = (() => {
+    const t = saudiDateStr(new Date());
+    return { month: Number(t.slice(5, 7)), year: Number(t.slice(0, 4)) };
+  })();
+  const isCurrentPeriod = selectedMonth === currentPeriod.month && selectedYear === currentPeriod.year;
+  const isFuturePeriod = selectedYear > currentPeriod.year || (selectedYear === currentPeriod.year && selectedMonth >= currentPeriod.month);
+  function shiftPeriod(delta: number) {
+    setPeriod(p => {
+      const d = new Date(p.year, p.month - 1 + delta, 1);
+      return { month: d.getMonth() + 1, year: d.getFullYear() };
+    });
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -585,6 +605,53 @@ function FinanceContent() {
         </div>
       </div>
 
+      {/* فلتر الشهر — يطبّق على كل التبويبات */}
+      <div className="cc-card rounded-2xl p-3 border border-white/[0.06] space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="w-4 h-4 text-cyan" />
+            <span className="text-sm font-bold text-foreground">شهر العمل</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button onClick={() => shiftPeriod(-1)} title="الشهر السابق" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-muted-foreground hover:text-foreground">
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="min-w-[120px] text-center text-sm font-extrabold text-cyan">
+              {MONTHS_AR[selectedMonth - 1]} {selectedYear}
+            </span>
+            <button onClick={() => shiftPeriod(1)} disabled={isFuturePeriod} title="الشهر التالي" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-muted-foreground hover:text-foreground disabled:opacity-30">
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            {!isCurrentPeriod && (
+              <button onClick={() => setPeriod(currentPeriod)} className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white/[0.05] text-muted-foreground hover:text-foreground">
+                الشهر الحالي
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-hide -mx-1 px-1">
+          {MONTHS_AR.map((m, idx) => {
+            const monthNo = idx + 1;
+            const selected = monthNo === selectedMonth;
+            const future = selectedYear > currentPeriod.year || (selectedYear === currentPeriod.year && monthNo > currentPeriod.month);
+            return (
+              <button
+                key={m}
+                disabled={future}
+                onClick={() => setPeriod({ month: monthNo, year: selectedYear })}
+                className={`shrink-0 px-3 py-1.5 rounded-[12px] text-[12px] font-medium whitespace-nowrap border transition ${
+                  selected
+                    ? "bg-cyan/15 text-cyan border-cyan/30"
+                    : "text-muted-foreground hover:text-foreground border-transparent disabled:opacity-30 disabled:hover:text-muted-foreground"
+                }`}
+              >
+                {m}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
@@ -602,7 +669,7 @@ function FinanceContent() {
         ))}
       </div>
 
-      {tab === "confirmations" && <SalesConfirmations canConfirm={isManager} />}
+      {tab === "confirmations" && <SalesConfirmations canConfirm={isManager} month={selectedMonth} year={selectedYear} />}
 
       {/* ─── Expenses tab: بنود المصروفات + الخصم من الإيرادات ─── */}
       {tab === "expenses" && (
