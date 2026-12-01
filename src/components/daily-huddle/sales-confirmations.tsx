@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   fetchDeals, fetchRenewals, getEditableContent, saveEditableContent, getEditableContentRange,
 } from "@/lib/supabase/db";
-import { saudiDateStr } from "@/lib/utils/format";
+import { formatMoneyFull, saudiDateStr } from "@/lib/utils/format";
 import type { Deal, Renewal } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -393,10 +393,8 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
-// الرقم بالضبط بدون فواصل أو اختصار، مثل 21955 ر.س
-function exactMoney(value: number): string {
-  return `${value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 2 })} ر.س`;
-}
+// الرقم بالضبط بدون اختصار، بنفس شكل صفحة المالية: 21,955 ر.س
+const exactMoney = formatMoneyFull;
 
 function BigStat({ label, amount, count, tone, border }: { label: string; amount: number; count: number; tone: string; border: string }) {
   return (
