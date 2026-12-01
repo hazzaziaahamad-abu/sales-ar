@@ -41,6 +41,7 @@ function showBrowserNotif({ title, body, mention }: BrowserNotif) {
   };
 }
 import { FocusGate, FocusOverlay } from "@/components/focus/focus-overlay";
+import { OwnerWatchers } from "@/components/health/owner-watchers";
 import { EveningPlanPrompt } from "@/components/focus/evening-plan";
 import { WorkDayWatcher, WorkHoursBanner } from "@/components/work/work-day";
 import { PushRefresher } from "@/components/push/push-card";
@@ -855,6 +856,7 @@ export default function DashboardLayout({
         <TeamCelebrationToast />
         <EveningPlanPrompt />
         <WorkDayWatcher />
+        <OwnerWatchers />
       </FocusGate>
       <FocusOverlay />
       <PushRefresher />

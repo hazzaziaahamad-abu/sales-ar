@@ -6,6 +6,7 @@ import { Bell, RefreshCw, Menu, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTopbarControls, type TimeFilter } from "@/components/layout/topbar-context";
 import { MONTHS_AR } from "@/lib/utils/constants";
+import { OwnerStatusPill } from "@/components/health/owner-watchers";
 
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "نظرة عامة",
@@ -169,6 +170,9 @@ export function Topbar({ unreadCount = 0, onBellClick, onMenuClick }: TopbarProp
               <CalendarDays className="w-4 h-4 text-muted-foreground" />
             </Button>
           </div>
+
+          {/* «صحتي وانضباطي»: المالك غير متاح وقت الأسرة */}
+          <OwnerStatusPill />
 
           {/* تحديث كامل للصفحة — احتياطي في كل الصفحات */}
           <Button

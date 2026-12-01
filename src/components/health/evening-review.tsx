@@ -25,7 +25,7 @@ export function EveningReview({ date, saved, doneToday, postponedToday, tasksByI
   const set = (k: keyof DailyReview) => (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => { setR((p) => ({ ...p, [k]: e.target.value })); setState("idle"); };
 
   return (
-    <section className={cn("rounded-2xl border bg-card p-4", highlight ? "border-indigo-500/40 ring-1 ring-indigo-500/30" : "border-border")}>
+    <section id="review" className={cn("scroll-mt-20 rounded-2xl border bg-card p-4", highlight ? "border-indigo-500/40 ring-1 ring-indigo-500/30" : "border-border")}>
       <header className="mb-3 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-base font-bold text-foreground"><Moon className="h-4 w-4 text-indigo-400" /> المراجعة المسائية</h2>
         <span className="text-[11px] text-muted-foreground">دقيقتين</span>

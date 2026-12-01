@@ -11,6 +11,8 @@ import { useHealthData } from "@/components/health/use-health";
 import { HealthTab } from "@/components/health/health-tab";
 import { HealthSettings } from "@/components/health/health-settings";
 import { DisciplineTab } from "@/components/health/discipline-tab";
+import { CoachInbox } from "@/components/health/coach-inbox";
+import { CoachChat } from "@/components/health/coach-chat";
 
 /**
  * «صحتي وانضباطي» — قسم شخصي للمالك فقط.
@@ -35,7 +37,11 @@ export default function HealthDisciplinePage() {
 
 function OwnerView() {
   const data = useHealthData();
-  const [tab, setTab] = useState<Tab>("health");
+  // روابط المدرب: ?tab=discipline (#review). OwnerView يُرسم بالمتصفح فقط (بعد تحميل الهوية).
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab");
+    return t === "discipline" || t === "settings" ? t : "health";
+  });
   const { clock } = data;
 
   return (
@@ -70,6 +76,8 @@ function OwnerView() {
         ))}
       </nav>
 
+      <CoachInbox />
+
       {data.error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
           {data.error} <button onClick={data.reload} className="underline">أعد المحاولة</button>
@@ -85,6 +93,8 @@ function OwnerView() {
       ) : (
         <DisciplineTab health={data} />
       )}
+
+      {!data.loading && tab !== "settings" && <CoachChat />}
     </div>
   );
 }

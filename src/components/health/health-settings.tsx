@@ -60,7 +60,7 @@ function GoalsForm({ goals, onSave }: { goals: HealthGoals; onSave: HealthData["
         <Field label="الاستيقاظ"><input className={inputCls} type="time" value={f.wake_time} onChange={set("wake_time")} /></Field>
         <Field label="بدون أكل بعد"><input className={inputCls} type="time" value={f.last_meal_time} onChange={set("last_meal_time")} /></Field>
         <Field label="مدة التركيز (دقيقة)"><input className={inputCls} type="number" min={5} max={180} inputMode="numeric" value={f.focus_minutes} onChange={set("focus_minutes")} /></Field>
-        <Field label="رقم واتساب للمدرب" hint="يُستخدم في المرحلة ٣"><input className={inputCls} dir="ltr" inputMode="tel" placeholder="05XXXXXXXX" value={f.whatsapp_phone} onChange={set("whatsapp_phone")} /></Field>
+        <Field label="رقم واتساب للمدرب" hint="رسائل المدرب توصل عليه"><input className={inputCls} dir="ltr" inputMode="tel" placeholder="05XXXXXXXX" value={f.whatsapp_phone} onChange={set("whatsapp_phone")} /></Field>
       </div>
       <div className="mt-4 flex items-center gap-3">
         <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-4 py-2 text-sm font-bold text-emerald-300 hover:bg-emerald-500/30">
@@ -184,11 +184,43 @@ function CopyPicker({ from, onCopy, onCancel }: { from: number; onCopy: (days: n
   );
 }
 
+function CoachTest({ hasPhone }: { hasPhone: boolean }) {
+  const [state, setState] = useState<"idle" | "busy" | string>("idle");
+  const label: Record<string, string> = { sent: "وصلت ✓", skipped: "ما انرسلت", failed: "فشلت" };
+  const reason: Record<string, string> = { no_phone: "احفظ رقم الواتساب أول", wa_not_configured: "بوابة الواتساب غير مضبوطة" };
+  const run = async () => {
+    setState("busy");
+    try {
+      const r = await fetch("/api/coach/test", { method: "POST" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "تعذّر");
+      const w = j.results.whatsapp, a = j.results.in_app;
+      setState(`داخل التطبيق: ${label[a.status] ?? a.status} · واتساب: ${label[w.status] ?? w.status}${w.error ? ` (${reason[w.error] ?? w.error})` : ""}`);
+    } catch (e) { setState((e as Error).message); }
+  };
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="text-base font-bold text-foreground">المدرب</h2>
+      <p className="mt-1 text-xs text-muted-foreground">
+        يرسل داخل التطبيق وعلى الواتساب: ٥:٤٥ خطة اليوم · قبل المشي بربع ساعة · ٩:١٥ م تهدئة · الجمعة الوزن والمراجعة الأسبوعية (تتأجل لصباح السبت).
+        ما يرسل شي وقت الأسرة ولا بعد ٩:٣٠ م — يتأجل.
+      </p>
+      <button onClick={run} disabled={state === "busy"}
+        className="mt-3 rounded-lg bg-cyan-500/20 px-4 py-2 text-sm font-bold text-cyan-200 hover:bg-cyan-500/30 disabled:opacity-50">
+        {state === "busy" ? "..." : "أرسل رسالة تجربة"}
+      </button>
+      {!hasPhone && <p className="mt-2 text-[11px] text-amber-300">رقم الواتساب فاضي — احفظه فوق عشان توصل رسائل الواتساب.</p>}
+      {state !== "idle" && state !== "busy" && <p className="mt-2 text-xs text-muted-foreground">{state}</p>}
+    </section>
+  );
+}
+
 export function HealthSettings({ data }: { data: HealthData }) {
   if (!data.goals) return null;
   return (
     <div className="space-y-4">
       <GoalsForm key={data.goals.start_date + data.goals.target_weight} goals={data.goals} onSave={data.updateGoals} />
+      <CoachTest hasPhone={!!data.goals.whatsapp_phone} />
       <ScheduleEditor data={data} initialDay={data.clock.weekday} />
     </div>
   );
