@@ -155,20 +155,22 @@ export function SalesConfirmations({ canConfirm, month, year }: { canConfirm: bo
     return Array.from(byDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [monthSales, confOf]);
 
-  const stats = useMemo(() => {
-    let confirmed = 0, rejected = 0, confirmedAmount = 0;
-    for (const s of daySales) {
+  const summarize = useCallback((items: SaleItem[]) => {
+    const r = { total: items.length, amount: 0, confirmed: 0, confirmedAmount: 0, rejected: 0, rejectedAmount: 0, pending: 0, pendingAmount: 0 };
+    for (const s of items) {
+      r.amount += s.amount;
       const c = confOf(s);
-      if (c?.status === "confirmed") { confirmed++; confirmedAmount += s.amount; }
-      else if (c?.status === "rejected") rejected++;
+      if (c?.status === "confirmed") { r.confirmed++; r.confirmedAmount += s.amount; }
+      else if (c?.status === "rejected") { r.rejected++; r.rejectedAmount += s.amount; }
+      else { r.pending++; r.pendingAmount += s.amount; }
     }
-    return {
-      total: daySales.length,
-      amount: daySales.reduce((sum, s) => sum + s.amount, 0),
-      confirmed, rejected, confirmedAmount,
-      pending: daySales.length - confirmed - rejected,
-    };
-  }, [daySales, confOf]);
+    return r;
+  }, [confOf]);
+
+  const monthStats = useMemo(() => summarize(monthSales), [summarize, monthSales]);
+  const stats = useMemo(() => summarize(daySales), [summarize, daySales]);
+  const confirmedPct = monthStats.amount > 0 ? Math.round((monthStats.confirmedAmount / monthStats.amount) * 100) : 0;
+  const pendingPct = monthStats.amount > 0 ? Math.round((monthStats.pendingAmount / monthStats.amount) * 100) : 0;
 
   async function setVerdict(item: SaleItem, verdict: Verdict | null, note?: string) {
     if (!canConfirm) return;
@@ -239,12 +241,38 @@ export function SalesConfirmations({ canConfirm, month, year }: { canConfirm: bo
           {day ? dayLabel(day) : `كل مبيعات ${new Date(`${monthFirst}T12:00:00+03:00`).toLocaleDateString("ar-SA-u-ca-gregory", { month: "long", year: "numeric" })}`}
         </p>
 
+        {/* إجمالي الشهر — مبالغ بانتظار التأكيد والمؤكدة */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-          <Stat label={day ? "مبيعات اليوم" : "مبيعات الشهر"} value={String(stats.total)} sub={formatMoneyFull(stats.amount)} tone="text-foreground" />
-          <Stat label="بانتظار التأكيد" value={String(stats.pending)} tone={stats.pending ? "text-amber-400" : "text-muted-foreground"} />
-          <Stat label="مؤكدة" value={String(stats.confirmed)} sub={formatMoneyFull(stats.confirmedAmount)} tone="text-emerald-400" />
-          <Stat label="مرفوضة" value={String(stats.rejected)} tone={stats.rejected ? "text-red-400" : "text-muted-foreground"} />
+          <BigStat label="إجمالي مبيعات الشهر" amount={monthStats.amount} count={monthStats.total} tone="text-foreground" border="border-white/[0.08]" />
+          <BigStat label="بانتظار التأكيد" amount={monthStats.pendingAmount} count={monthStats.pending} tone={monthStats.pending ? "text-amber-400" : "text-muted-foreground"} border="border-amber-500/25" />
+          <BigStat label="تم التأكيد" amount={monthStats.confirmedAmount} count={monthStats.confirmed} tone="text-emerald-400" border="border-emerald-500/25" />
+          <BigStat label="مرفوضة" amount={monthStats.rejectedAmount} count={monthStats.rejected} tone={monthStats.rejected ? "text-red-400" : "text-muted-foreground"} border="border-red-500/20" />
         </div>
+        {monthStats.amount > 0 && (
+          <div className="mt-3">
+            <div className="flex h-2.5 rounded-full overflow-hidden bg-white/[0.04]">
+              <div className="bg-emerald-500" style={{ width: `${confirmedPct}%` }} />
+              <div className="bg-amber-500" style={{ width: `${pendingPct}%` }} />
+              <div className="bg-red-500/70" style={{ width: `${Math.max(0, 100 - confirmedPct - pendingPct)}%` }} />
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1.5">
+              تم تأكيد <span className="text-emerald-400 font-bold">{confirmedPct}%</span> من مبالغ الشهر · بانتظار التأكيد <span className="text-amber-400 font-bold">{pendingPct}%</span>
+            </p>
+          </div>
+        )}
+
+        {/* إحصائيات اليوم المختار */}
+        {day && (
+          <div className="mt-3 pt-3 border-t border-white/[0.06]">
+            <p className="text-[11px] font-bold text-muted-foreground mb-2">إحصائيات اليوم المختار</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <Stat label="مبيعات اليوم" value={String(stats.total)} sub={formatMoneyFull(stats.amount)} tone="text-foreground" />
+              <Stat label="بانتظار التأكيد" value={String(stats.pending)} sub={formatMoneyFull(stats.pendingAmount)} tone={stats.pending ? "text-amber-400" : "text-muted-foreground"} />
+              <Stat label="مؤكدة" value={String(stats.confirmed)} sub={formatMoneyFull(stats.confirmedAmount)} tone="text-emerald-400" />
+              <Stat label="مرفوضة" value={String(stats.rejected)} sub={formatMoneyFull(stats.rejectedAmount)} tone={stats.rejected ? "text-red-400" : "text-muted-foreground"} />
+            </div>
+          </div>
+        )}
       </div>
 
       {error && <div className="rounded-[14px] p-3 text-sm bg-red-500/10 text-red-400 border border-red-500/20">{error}</div>}
@@ -359,6 +387,16 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
       <p className="text-[10px] text-muted-foreground">{label}</p>
       <p className={`text-lg font-extrabold font-mono mt-0.5 ${tone}`}>{value}</p>
       {sub && <p className="text-[10px] text-muted-foreground/70">{sub}</p>}
+    </div>
+  );
+}
+
+function BigStat({ label, amount, count, tone, border }: { label: string; amount: number; count: number; tone: string; border: string }) {
+  return (
+    <div className={`rounded-xl p-3 bg-white/[0.03] border ${border}`}>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className={`text-base sm:text-lg font-extrabold font-mono mt-0.5 ${tone}`}>{formatMoneyFull(amount)}</p>
+      <p className="text-[10px] text-muted-foreground/70">{count} عملية</p>
     </div>
   );
 }
