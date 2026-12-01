@@ -14,7 +14,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 // التأكيد يُخزَّن هنا فقط ولا يغيّر شيئاً في أقسام المبيعات/التجديدات.
 const KEY_PREFIX = "sales_confirm";
 const DAY_MS = 86_400_000;
-const PENDING_LOOKBACK_DAYS = 7;
 
 type Verdict = "confirmed" | "rejected";
 interface Confirmation { status: Verdict; note?: string; by?: string; at: string }
@@ -81,17 +80,33 @@ function toSales(deals: Deal[], renewals: Renewal[]): SaleItem[] {
   return items;
 }
 
-export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
+const pad2 = (n: number) => String(n).padStart(2, "0");
+function lastDayOfMonth(month: number, year: number): string {
+  return `${year}-${pad2(month)}-${pad2(new Date(year, month, 0).getDate())}`;
+}
+function shortDayLabel(day: string): string {
+  return new Date(`${day}T12:00:00+03:00`).toLocaleDateString("ar-SA-u-ca-gregory", { weekday: "short", day: "numeric", month: "short" });
+}
+
+export function SalesConfirmations({ canConfirm, month, year }: { canConfirm: boolean; month: number; year: number }) {
   const { user } = useAuth();
   const today = saudiDateStr();
+  const monthPrefix = `${year}-${pad2(month)}`;
+  const monthFirst = `${monthPrefix}-01`;
+  const monthLast = lastDayOfMonth(month, year);
+  const monthMax = monthLast < today ? monthLast : today;
 
-  const [day, setDay] = useState(today);
+  // null = كل الشهر المختار، أو يوم محدد داخله
+  const [day, setDay] = useState<string | null>(null);
   const [sales, setSales] = useState<SaleItem[]>([]);
   const [confirmations, setConfirmations] = useState<Record<string, DayConfirmations>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<{ key: string; note: string } | null>(null);
+
+  // تغيير الشهر يرجّع العرض لكامل الشهر
+  useEffect(() => { setDay(null); }, [month, year]);
 
   const load = useCallback(async () => {
     try {
@@ -114,28 +129,36 @@ export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const daySales = useMemo(
-    () => sales.filter(s => s.day === day).sort((a, b) => b.amount - a.amount),
-    [sales, day]
+  const monthSales = useMemo(
+    () => sales.filter(s => s.day.startsWith(monthPrefix)),
+    [sales, monthPrefix]
   );
 
-  // مبيعات الأيام السابقة (آخر ٧ أيام) اللي ما تأكدت للحين
-  const olderPending = useMemo(() => {
-    const from = shiftDay(today, -PENDING_LOOKBACK_DAYS);
-    const byDay = new Map<string, number>();
-    for (const s of sales) {
-      if (s.day < from || s.day >= today || s.day === day) continue;
-      if (confirmations[s.day]?.[s.key]) continue;
-      byDay.set(s.day, (byDay.get(s.day) ?? 0) + 1);
+  const daySales = useMemo(
+    () => (day ? monthSales.filter(s => s.day === day) : monthSales)
+      .slice()
+      .sort((a, b) => (day ? b.amount - a.amount : b.day.localeCompare(a.day) || b.amount - a.amount)),
+    [monthSales, day]
+  );
+
+  const confOf = useCallback((s: SaleItem) => confirmations[s.day]?.[s.key], [confirmations]);
+
+  // أيام الشهر اللي فيها مبيعات (مع عدد غير المؤكد)
+  const monthDays = useMemo(() => {
+    const byDay = new Map<string, { total: number; pending: number }>();
+    for (const s of monthSales) {
+      const e = byDay.get(s.day) ?? { total: 0, pending: 0 };
+      e.total++;
+      if (!confOf(s)) e.pending++;
+      byDay.set(s.day, e);
     }
     return Array.from(byDay.entries()).sort((a, b) => b[0].localeCompare(a[0]));
-  }, [sales, confirmations, today, day]);
+  }, [monthSales, confOf]);
 
-  const dayConf = useMemo(() => confirmations[day] ?? {}, [confirmations, day]);
   const stats = useMemo(() => {
     let confirmed = 0, rejected = 0, confirmedAmount = 0;
     for (const s of daySales) {
-      const c = dayConf[s.key];
+      const c = confOf(s);
       if (c?.status === "confirmed") { confirmed++; confirmedAmount += s.amount; }
       else if (c?.status === "rejected") rejected++;
     }
@@ -145,7 +168,7 @@ export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
       confirmed, rejected, confirmedAmount,
       pending: daySales.length - confirmed - rejected,
     };
-  }, [daySales, dayConf]);
+  }, [daySales, confOf]);
 
   async function setVerdict(item: SaleItem, verdict: Verdict | null, note?: string) {
     if (!canConfirm) return;
@@ -188,25 +211,36 @@ export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            <button onClick={() => setDay(d => shiftDay(d, -1))} title="اليوم السابق" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-muted-foreground hover:text-foreground">
+            <button
+              onClick={() => setDay(null)}
+              className={`px-3 py-1.5 rounded-lg text-[12px] font-bold border transition ${
+                day === null ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" : "bg-white/[0.04] text-muted-foreground border-white/[0.08] hover:text-foreground"
+              }`}
+            >
+              كل الشهر
+            </button>
+            <button onClick={() => setDay(d => (d && d > monthFirst ? shiftDay(d, -1) : d ?? monthMax))} disabled={day !== null && day <= monthFirst} title="اليوم السابق" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-muted-foreground hover:text-foreground disabled:opacity-30">
               <ChevronRight className="w-4 h-4" />
             </button>
             <input
               type="date"
-              value={day}
-              max={today}
-              onChange={e => e.target.value && setDay(e.target.value)}
+              value={day ?? ""}
+              min={monthFirst}
+              max={monthMax}
+              onChange={e => setDay(e.target.value || null)}
               className="px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-sm text-foreground"
             />
-            <button onClick={() => setDay(d => shiftDay(d, 1))} disabled={day >= today} title="اليوم التالي" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-muted-foreground hover:text-foreground disabled:opacity-30">
+            <button onClick={() => setDay(d => (d && d < monthMax ? shiftDay(d, 1) : d ?? monthFirst))} disabled={day !== null && day >= monthMax} title="اليوم التالي" className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-muted-foreground hover:text-foreground disabled:opacity-30">
               <ChevronLeft className="w-4 h-4" />
             </button>
           </div>
         </div>
-        <p className="text-[12px] text-muted-foreground mt-2">{dayLabel(day)}</p>
+        <p className="text-[12px] text-muted-foreground mt-2">
+          {day ? dayLabel(day) : `كل مبيعات ${new Date(`${monthFirst}T12:00:00+03:00`).toLocaleDateString("ar-SA-u-ca-gregory", { month: "long", year: "numeric" })}`}
+        </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-          <Stat label="مبيعات اليوم" value={String(stats.total)} sub={formatMoneyFull(stats.amount)} tone="text-foreground" />
+          <Stat label={day ? "مبيعات اليوم" : "مبيعات الشهر"} value={String(stats.total)} sub={formatMoneyFull(stats.amount)} tone="text-foreground" />
           <Stat label="بانتظار التأكيد" value={String(stats.pending)} tone={stats.pending ? "text-amber-400" : "text-muted-foreground"} />
           <Stat label="مؤكدة" value={String(stats.confirmed)} sub={formatMoneyFull(stats.confirmedAmount)} tone="text-emerald-400" />
           <Stat label="مرفوضة" value={String(stats.rejected)} tone={stats.rejected ? "text-red-400" : "text-muted-foreground"} />
@@ -215,16 +249,27 @@ export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
 
       {error && <div className="rounded-[14px] p-3 text-sm bg-red-500/10 text-red-400 border border-red-500/20">{error}</div>}
 
-      {/* أيام سابقة فيها مبيعات ما تأكدت */}
-      {olderPending.length > 0 && (
-        <div className="rounded-[14px] p-3 bg-amber-500/10 border border-amber-500/20">
-          <p className="text-[12px] font-bold text-amber-400 flex items-center gap-1.5 mb-2">
-            <AlertTriangle className="w-3.5 h-3.5" /> مبيعات أيام سابقة ما تأكدت
+      {/* أيام الشهر اللي فيها مبيعات */}
+      {monthDays.length > 0 && (
+        <div className="rounded-[14px] p-3 bg-white/[0.02] border border-white/[0.06]">
+          <p className="text-[12px] font-bold text-muted-foreground flex items-center gap-1.5 mb-2">
+            {monthDays.some(([, e]) => e.pending > 0) && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
+            أيام الشهر — الأصفر فيه مبيعات ما تأكدت
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {olderPending.map(([d, count]) => (
-              <button key={d} onClick={() => setDay(d)} className="text-[11px] px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition">
-                {dayLabel(d)} · {count}
+            {monthDays.map(([d, e]) => (
+              <button
+                key={d}
+                onClick={() => setDay(day === d ? null : d)}
+                className={`text-[11px] px-2.5 py-1 rounded-lg transition border ${
+                  day === d
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : e.pending > 0
+                    ? "bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border-transparent"
+                    : "bg-white/[0.04] text-muted-foreground hover:text-foreground border-transparent"
+                }`}
+              >
+                {shortDayLabel(d)} · {e.pending > 0 ? `${e.pending}/${e.total}` : `${e.total} ✓`}
               </button>
             ))}
           </div>
@@ -233,11 +278,11 @@ export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
 
       {/* قائمة المبيعات */}
       {daySales.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-10">ما فيه مبيعات مكتملة في هذا اليوم</p>
+        <p className="text-sm text-muted-foreground text-center py-10">{day ? "ما فيه مبيعات مكتملة في هذا اليوم" : "ما فيه مبيعات مكتملة في هذا الشهر"}</p>
       ) : (
         <div className="space-y-2">
           {daySales.map(s => {
-            const c = dayConf[s.key];
+            const c = confOf(s);
             const saving = savingKey === s.key;
             const border =
               c?.status === "confirmed" ? "border-emerald-500/30 bg-emerald-500/[0.04]" :
@@ -249,7 +294,7 @@ export function SalesConfirmations({ canConfirm }: { canConfirm: boolean }) {
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-foreground truncate">{s.client}</div>
                     <div className="text-[11px] text-muted-foreground truncate">
-                      {s.rep} · {s.kind}{s.plan ? ` · ${s.plan}` : ""}{timeOf(s.at) ? ` · ${timeOf(s.at)}` : ""}
+                      {!day ? `${shortDayLabel(s.day)} · ` : ""}{s.rep} · {s.kind}{s.plan ? ` · ${s.plan}` : ""}{timeOf(s.at) ? ` · ${timeOf(s.at)}` : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
