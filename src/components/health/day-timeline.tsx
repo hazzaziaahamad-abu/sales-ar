@@ -3,7 +3,7 @@
 import { Lock, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { bedtimeTonight, currentBlock, dayTimeline } from "@/lib/health/progression";
-import { SHORT_DAYS } from "@/lib/health/defaults";
+import { dayKindLabel } from "@/lib/health/defaults";
 import { WEEKDAY_NAMES, fmtClock, type RiyadhClock } from "@/lib/health/time";
 import type { HealthGoals, ScheduleBlock } from "@/lib/health/types";
 import { BLOCK_STYLE } from "./block-style";
@@ -15,7 +15,6 @@ export function DayTimeline({ blocks, clock, goals }: { blocks: ScheduleBlock[];
   const items = dayTimeline(blocks, clock.weekday);
   const { current, next, sleeping } = currentBlock(items, clock.minutes);
   const bed = bedtimeTonight(goals, clock.ymd);
-  const short = SHORT_DAYS.includes(clock.weekday);
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4">
@@ -23,7 +22,7 @@ export function DayTimeline({ blocks, clock, goals }: { blocks: ScheduleBlock[];
         <div>
           <h2 className="text-base font-bold text-foreground">جدول {WEEKDAY_NAMES[clock.weekday]}</h2>
           <p className="text-xs text-muted-foreground">
-            {short ? "يوم مختصر: وقت أسرة أطول + أهم مهمة واحدة فقط" : "اليوم العادي"}
+            {dayKindLabel(clock.weekday)}
           </p>
         </div>
         {current?.protected ? (

@@ -21,10 +21,22 @@ type Seed = Omit<ScheduleBlock, "id" | "weekday">;
 const b = (start_time: string, end_time: string | null, type: BlockType, title: string, prot = false): Seed =>
   ({ start_time, end_time, type, title, protected: prot });
 
-/** الأحد، الأربعاء، الخميس، الجمعة، السبت. */
-export const REGULAR_DAYS = [0, 3, 4, 5, 6];
+/** الأحد، الأربعاء، الخميس. */
+export const REGULAR_DAYS = [0, 3, 4];
 /** الاثنين والثلاثاء: وقت أسرة أطول + مهمة واحدة. */
 export const SHORT_DAYS = [1, 2];
+/** الجمعة: إجازة — يوم الأسرة، والصحة فيه مشي + أكل صحي. */
+export const FAMILY_DAYS = [5];
+/** السبت: يوم البزنس (MENU) أغلبه. */
+export const BUSINESS_DAYS = [6];
+
+/** وصف نوع اليوم في رأس الجدول. */
+export function dayKindLabel(weekday: number): string {
+  if (SHORT_DAYS.includes(weekday)) return "يوم مختصر: وقت أسرة أطول + أهم مهمة واحدة فقط";
+  if (FAMILY_DAYS.includes(weekday)) return "يوم الأسرة: إجازة من الشغل — مشي وأكل صحي";
+  if (BUSINESS_DAYS.includes(weekday)) return "يوم البزنس: أغلبه شغل MENU";
+  return "اليوم العادي";
+}
 
 export const REGULAR_SCHEDULE: Seed[] = [
   b("05:45", null, "planning", "خطة اليوم"),
@@ -48,10 +60,34 @@ export const SHORT_SCHEDULE: Seed[] = [
   b("22:00", null, "sleep", "نوم"),
 ];
 
+export const FAMILY_SCHEDULE: Seed[] = [
+  b("05:45", null, "planning", "خطة اليوم + قياس الوزن الأسبوعي"),
+  b("07:00", "07:45", "health", "مشي صباحي"),
+  b("08:00", "21:30", "family", "يوم الأسرة — أكل صحي بدون شغل", true),
+  b("21:30", "22:00", "review", "مراجعة + تهدئة"),
+  b("22:00", null, "sleep", "نوم"),
+];
+
+export const BUSINESS_SCHEDULE: Seed[] = [
+  b("05:45", null, "planning", "خطة اليوم"),
+  b("07:00", "12:00", "work", "MENU — بلوكات تركيز عميق"),
+  b("12:00", "13:00", "other", "غداء واستراحة"),
+  b("13:00", "16:00", "work", "MENU — اجتماعات ومتابعات"),
+  b("16:00", "16:45", "health", "مشي"),
+  b("16:45", "17:30", "work", "شغل MENU"),
+  b("17:30", "18:30", "family", "وقت الأسرة", true),
+  b("18:30", "21:30", "work", "MENU — خطة الأسبوع وبلوكات تركيز"),
+  b("21:30", "22:00", "review", "مراجعة أسبوعية + تهدئة"),
+  b("22:00", null, "sleep", "نوم"),
+];
+
 export function defaultScheduleRows(): Omit<ScheduleBlock, "id">[] {
+  const rows = (days: number[], seed: Seed[]) => days.flatMap((weekday) => seed.map((s) => ({ ...s, weekday })));
   return [
-    ...REGULAR_DAYS.flatMap((weekday) => REGULAR_SCHEDULE.map((s) => ({ ...s, weekday }))),
-    ...SHORT_DAYS.flatMap((weekday) => SHORT_SCHEDULE.map((s) => ({ ...s, weekday }))),
+    ...rows(REGULAR_DAYS, REGULAR_SCHEDULE),
+    ...rows(SHORT_DAYS, SHORT_SCHEDULE),
+    ...rows(FAMILY_DAYS, FAMILY_SCHEDULE),
+    ...rows(BUSINESS_DAYS, BUSINESS_SCHEDULE),
   ];
 }
 
