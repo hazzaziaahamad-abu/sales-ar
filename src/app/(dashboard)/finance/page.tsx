@@ -6,6 +6,7 @@ import { fetchDeals, fetchRenewals, updateRenewal, fetchMonthlyExpenses, createE
 import { useAuth } from "@/lib/auth-context";
 import { useTopbarControls } from "@/components/layout/topbar-context";
 import { SalesConfirmations } from "@/components/daily-huddle/sales-confirmations";
+import { TEAM } from "@/components/daily-huddle/huddle-shared";
 import { useHuddleManagers } from "@/lib/huddle-managers";
 import { MONTHS_AR, SOURCE_COLORS } from "@/lib/utils/constants";
 import { formatMoney, formatMoneyFull, saudiDateStr } from "@/lib/utils/format";
@@ -61,7 +62,10 @@ const COLOR_HEX: Record<string, string> = {
   "muted-foreground": "#64748B",
 };
 
-const DEFAULT_CATEGORIES = ["رواتب", "اتصالات", "استضافة", "إيجار", "تسويق", "مواصلات", "صيانة", "اشتراكات", "مستلزمات", "أخرى"];
+// بند «موظفي المكتب»: مصروفات فريق المكتب (علي، مريم، تغريد، منال، عواطف، هنا)
+const OFFICE_CATEGORY = "موظفي المكتب";
+const hasEmployeePicker = (cat: string) => cat === "رواتب" || cat === OFFICE_CATEGORY;
+const DEFAULT_CATEGORIES = [OFFICE_CATEGORY, "رواتب", "اتصالات", "استضافة", "إيجار", "تسويق", "مواصلات", "صيانة", "اشتراكات", "مستلزمات", "أخرى"];
 
 const MONTHLY_TARGET = 17500;
 
@@ -175,7 +179,18 @@ function FinanceContent() {
         setExpenses(e);
         setBudget(b);
         setStartupCosts(sc);
-        setEmployees(emp.map(em => ({ id: em.id, name: em.name })));
+        // موظفو المكتب (فريق المتابعة اليومية) أولاً، ثم بقية الموظفين المسجلين بدون تكرار
+        const office = TEAM.map(name => ({ id: `office:${name}`, name }));
+        const seen = new Set<string>(TEAM);
+        const others = emp
+          .filter(em => {
+            const n = em.name?.trim();
+            if (!n || seen.has(n) || (n.toLowerCase() === "manal" && seen.has("منال"))) return false;
+            seen.add(n);
+            return true;
+          })
+          .map(em => ({ id: em.id, name: em.name.trim() }));
+        setEmployees([...office, ...others]);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -191,7 +206,7 @@ function FinanceContent() {
       const expMonth = d.getMonth() + 1;
       const expYear = d.getFullYear();
       const descParts: string[] = [];
-      if (expenseForm.category === "رواتب" && expenseForm.employee_name) descParts.push(`راتب: ${expenseForm.employee_name}`);
+      if (hasEmployeePicker(expenseForm.category) && expenseForm.employee_name) descParts.push(`راتب: ${expenseForm.employee_name}`);
       if (expenseForm.description.trim()) descParts.push(expenseForm.description.trim());
       const created = await createExpense({
         category: expenseForm.category.trim(),
@@ -222,7 +237,7 @@ function FinanceContent() {
     setEditingExpense(exp);
     let empName = "";
     let desc = exp.description || "";
-    if (exp.category === "رواتب" && desc.startsWith("راتب: ")) {
+    if (hasEmployeePicker(exp.category) && desc.startsWith("راتب: ")) {
       const parts = desc.split(" - ");
       empName = parts[0].replace("راتب: ", "");
       desc = parts.slice(1).join(" - ");
@@ -245,7 +260,7 @@ function FinanceContent() {
       const expMonth = d.getMonth() + 1;
       const expYear = d.getFullYear();
       const editDescParts: string[] = [];
-      if (editForm.category === "رواتب" && editForm.employee_name) editDescParts.push(`راتب: ${editForm.employee_name}`);
+      if (hasEmployeePicker(editForm.category) && editForm.employee_name) editDescParts.push(`راتب: ${editForm.employee_name}`);
       if (editForm.description.trim()) editDescParts.push(editForm.description.trim());
       const updated = await updateExpense(editingExpense.id, {
         category: editForm.category.trim(),
@@ -1894,11 +1909,11 @@ function FinanceContent() {
                 <p className="text-xs text-cyan mt-1">البند المختار: {expenseForm.category}</p>
               )}
             </div>
-            {expenseForm.category === "رواتب" && employees.length > 0 && (
+            {hasEmployeePicker(expenseForm.category) && employees.length > 0 && (
               <div className="grid gap-1.5">
                 <Label>الموظف</Label>
                 <div className="flex flex-wrap gap-2">
-                  {employees.map((emp) => (
+                  {(expenseForm.category === OFFICE_CATEGORY ? employees.filter((e) => e.id.startsWith("office:")) : employees).map((emp) => (
                     <button
                       key={emp.id}
                       type="button"
@@ -1989,11 +2004,11 @@ function FinanceContent() {
                 placeholder="أو اكتب بند جديد..."
               />
             </div>
-            {editForm.category === "رواتب" && employees.length > 0 && (
+            {hasEmployeePicker(editForm.category) && employees.length > 0 && (
               <div className="grid gap-1.5">
                 <Label>الموظف</Label>
                 <div className="flex flex-wrap gap-2">
-                  {employees.map((emp) => (
+                  {(editForm.category === OFFICE_CATEGORY ? employees.filter((e) => e.id.startsWith("office:")) : employees).map((emp) => (
                     <button
                       key={emp.id}
                       type="button"
