@@ -6,6 +6,7 @@ import { fetchDeals, fetchRenewals, updateRenewal, fetchMonthlyExpenses, createE
 import { useAuth } from "@/lib/auth-context";
 import { useTopbarControls } from "@/components/layout/topbar-context";
 import { SalesConfirmations } from "@/components/daily-huddle/sales-confirmations";
+import { TEAM } from "@/components/daily-huddle/huddle-shared";
 import { useHuddleManagers } from "@/lib/huddle-managers";
 import { MONTHS_AR, SOURCE_COLORS } from "@/lib/utils/constants";
 import { formatMoney, formatMoneyFull, saudiDateStr } from "@/lib/utils/format";
@@ -175,7 +176,18 @@ function FinanceContent() {
         setExpenses(e);
         setBudget(b);
         setStartupCosts(sc);
-        setEmployees(emp.map(em => ({ id: em.id, name: em.name })));
+        // موظفو المكتب (فريق المتابعة اليومية) أولاً، ثم بقية الموظفين المسجلين بدون تكرار
+        const office = TEAM.map(name => ({ id: `office:${name}`, name }));
+        const seen = new Set<string>(TEAM);
+        const others = emp
+          .filter(em => {
+            const n = em.name?.trim();
+            if (!n || seen.has(n) || (n.toLowerCase() === "manal" && seen.has("منال"))) return false;
+            seen.add(n);
+            return true;
+          })
+          .map(em => ({ id: em.id, name: em.name.trim() }));
+        setEmployees([...office, ...others]);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
