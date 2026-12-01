@@ -45,3 +45,46 @@ export interface BodyLog {
   weight: number;
   waist: number | null;
 }
+
+/* ─── المرحلة ٢: الانضباط ─── */
+export type PostponeReason = "big" | "vague" | "boring" | "anxious" | "not_now";
+
+export interface PersonalTask {
+  id: string;
+  title: string;
+  quick: boolean;
+  parent_id: string | null;
+  planned_for: string | null;
+  done_at: string | null;
+  postpone_count: number;
+  created_at: string;
+}
+
+export interface DailyPriority { date: string; rank: number; task_id: string }
+
+export interface FocusSessionRow {
+  id: string;
+  task_id: string | null;
+  started_at: string;
+  ended_at: string | null;
+  planned_minutes: number;
+  actual_minutes: number | null;
+  completed: boolean;
+}
+
+export interface ProcrastinationEntry {
+  id: string;
+  task_id: string;
+  reason: PostponeReason;
+  postponed_at: string;
+  postponed_to: string | null;
+  split_into: string[] | null;
+}
+
+export interface DailyReview {
+  date: string;
+  done_text: string;
+  postponed_text: string;
+  why: string;
+  tomorrow_top: string;
+}

@@ -10,6 +10,7 @@ import { WEEKDAY_NAMES, fmtClock, fmtDateAr } from "@/lib/health/time";
 import { useHealthData } from "@/components/health/use-health";
 import { HealthTab } from "@/components/health/health-tab";
 import { HealthSettings } from "@/components/health/health-settings";
+import { DisciplineTab } from "@/components/health/discipline-tab";
 
 /**
  * «صحتي وانضباطي» — قسم شخصي للمالك فقط.
@@ -82,9 +83,7 @@ function OwnerView() {
       ) : tab === "settings" ? (
         <HealthSettings data={data} />
       ) : (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-          تبويب «الانضباط — افعلها الآن» يجي في المرحلة ٢.
-        </div>
+        <DisciplineTab health={data} />
       )}
     </div>
   );

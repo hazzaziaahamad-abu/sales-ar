@@ -94,7 +94,9 @@ export async function resetSchedule(userId: string): Promise<ScheduleBlock[]> {
 
 export async function loadHabits(userId: string, dates: string[]): Promise<Record<string, DailyHabits>> {
   const sb = createClient();
-  const rows = check(await sb.from("daily_habits").select(HABIT_COLS).eq("user_id", userId).in("date", dates));
+  const sorted = [...dates].sort();
+  const rows = check(await sb.from("daily_habits").select(HABIT_COLS).eq("user_id", userId)
+    .gte("date", sorted[0]).lte("date", sorted[sorted.length - 1]));
   const out: Record<string, DailyHabits> = {};
   for (const d of dates) out[d] = emptyHabits(d);
   for (const r of rows ?? []) out[r.date] = { ...(r as DailyHabits), steps: Number(r.steps) };

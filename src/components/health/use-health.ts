@@ -24,12 +24,16 @@ export function useRiyadhClock(): { clock: RiyadhClock; simulated: boolean } {
   return state;
 }
 
+export const HABIT_DAYS = 60;
+
 export function useHealthData() {
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const { clock, simulated } = useRiyadhClock();
   const today = clock.ymd;
   const yesterday = useMemo(() => addDays(today, -1), [today]);
+  /** آخر ٦٠ يوم من العادات — للـ streak ونسبة الالتزام. */
+  const habitDates = useMemo(() => Array.from({ length: HABIT_DAYS }, (_, i) => addDays(today, -i)), [today]);
 
   const [goals, setGoals] = useState<HealthGoals | null>(null);
   const [blocks, setBlocks] = useState<ScheduleBlock[]>([]);
@@ -43,14 +47,14 @@ export function useHealthData() {
     setLoading(true);
     try {
       const g = await db.loadGoals(userId);
-      const [b, h, l] = await Promise.all([db.loadBlocks(userId), db.loadHabits(userId, [today, yesterday]), db.loadBodyLogs(userId)]);
+      const [b, h, l] = await Promise.all([db.loadBlocks(userId), db.loadHabits(userId, habitDates), db.loadBodyLogs(userId)]);
       setGoals(g); setBlocks(b); setHabits(h); setLogs(l); setError(null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [userId, today, yesterday]);
+  }, [userId, habitDates]);
   useEffect(() => { reload(); }, [reload]);
 
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
