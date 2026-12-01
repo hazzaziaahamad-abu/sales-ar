@@ -9,7 +9,7 @@ import { SalesConfirmations } from "@/components/daily-huddle/sales-confirmation
 import { TEAM } from "@/components/daily-huddle/huddle-shared";
 import { useHuddleManagers } from "@/lib/huddle-managers";
 import { MONTHS_AR, SOURCE_COLORS } from "@/lib/utils/constants";
-import { formatMoney, formatMoneyFull, saudiDateStr } from "@/lib/utils/format";
+import { formatMoneyFull, saudiDateStr } from "@/lib/utils/format";
 import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart } from "@/components/ui/donut-chart";
 import { BarChart } from "@/components/ui/bar-chart";
@@ -732,7 +732,7 @@ function FinanceContent() {
               <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 items-center">
                 <DonutChart
                   segments={expenseByCategory.map((c) => ({ label: c.category, value: c.value, color: c.color }))}
-                  centerValue={formatMoney(totalExpenses)}
+                  centerValue={formatMoneyFull(totalExpenses)}
                   centerLabel="المصروفات"
                 />
                 <div className="space-y-3">
@@ -822,7 +822,7 @@ function FinanceContent() {
                                 : "bg-white/[0.05] text-muted-foreground border-white/[0.06] hover:border-white/[0.15]"
                             }`}
                           >
-                            {cat} ({count}) — {formatMoney(catTotal)}
+                            {cat} ({count}) — {formatMoneyFull(catTotal)}
                           </button>
                         );
                       })}
@@ -865,7 +865,7 @@ function FinanceContent() {
                               <span className="text-[12px] text-muted-foreground/60 hidden md:inline">{exp.expense_date}</span>
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
-                              <span className={`text-sm font-bold ${textColor}`}>{formatMoney(exp.amount)}</span>
+                              <span className={`text-sm font-bold ${textColor}`}>{formatMoneyFull(exp.amount)}</span>
                               <span className="text-[12px] text-muted-foreground">{expPct}%</span>
                               <button
                                 onClick={(e) => { e.stopPropagation(); openEditDialog(exp); }}
@@ -875,7 +875,7 @@ function FinanceContent() {
                                 <Pencil className="w-4 h-4" />
                               </button>
                               <button
-                                onClick={(e) => { e.stopPropagation(); if (confirm(`حذف مصروف "${exp.category}" بقيمة ${formatMoney(exp.amount)}؟`)) handleDeleteExpense(exp.id); }}
+                                onClick={(e) => { e.stopPropagation(); if (confirm(`حذف مصروف "${exp.category}" بقيمة ${formatMoneyFull(exp.amount)}؟`)) handleDeleteExpense(exp.id); }}
                                 aria-label="حذف المصروف"
                                 className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-lg hover:bg-cc-red/10 text-muted-foreground hover:text-cc-red transition-all"
                               >
@@ -912,25 +912,25 @@ function FinanceContent() {
         ) : (
           <>
             <StatCard
-              value={formatMoney(arr)}
+              value={formatMoneyFull(arr)}
               label="ARR السنوي"
               color="cyan"
               icon={<Banknote className="w-4 h-4 text-cyan" />}
             />
             <StatCard
-              value={formatMoney(mrr)}
+              value={formatMoneyFull(mrr)}
               label="MRR الشهري"
               color="green"
               icon={<TrendingUp className="w-4 h-4 text-cc-green" />}
             />
             <StatCard
-              value={formatMoney(totalRevenue)}
+              value={formatMoneyFull(totalRevenue)}
               label="إجمالي الإيرادات"
               color="purple"
               icon={<BarChart3 className="w-4 h-4 text-cc-purple" />}
             />
             <StatCard
-              value={formatMoney(arpu)}
+              value={formatMoneyFull(arpu)}
               label="ARPU متوسط لكل عميل"
               color="blue"
               icon={<Users className="w-4 h-4 text-cc-blue" />}
@@ -953,7 +953,7 @@ function FinanceContent() {
               <p className="text-[12px] text-muted-foreground mt-0.5">MoM%</p>
             </div>
             <StatCard
-              value={formatMoney(pipelineValue)}
+              value={formatMoneyFull(pipelineValue)}
               label="قيمة خط الأنابيب"
               color="amber"
               icon={<Target className="w-4 h-4 text-amber" />}
@@ -1007,7 +1007,7 @@ function FinanceContent() {
               <div className="mt-4 grid grid-cols-3 gap-3">
                 <div className="p-3 rounded-lg bg-cyan-dim/30 text-center">
                   <p className="text-lg font-bold text-cyan">
-                    {formatMoney(totalRevenue)}
+                    {formatMoneyFull(totalRevenue)}
                   </p>
                   <p className="text-[12px] text-muted-foreground mt-0.5">
                     إجمالي الإيرادات
@@ -1023,7 +1023,7 @@ function FinanceContent() {
                 </div>
                 <div className="p-3 rounded-lg bg-purple-dim/30 text-center">
                   <p className="text-lg font-bold text-cc-purple">
-                    {formatMoney(avgDealValue)}
+                    {formatMoneyFull(avgDealValue)}
                   </p>
                   <p className="text-[12px] text-muted-foreground mt-0.5">
                     متوسط قيمة المبيع
@@ -1049,7 +1049,7 @@ function FinanceContent() {
             <>
               <DonutChart
                 segments={donutSegments}
-                centerValue={formatMoney(totalClosedRevenue)}
+                centerValue={formatMoneyFull(totalClosedRevenue)}
                 centerLabel="إجمالي"
               />
               <div className="mt-4 space-y-2">
@@ -1067,7 +1067,7 @@ function FinanceContent() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-foreground font-medium">
-                          {formatMoney(s.value)}
+                          {formatMoneyFull(s.value)}
                         </span>
                         <span className="text-muted-foreground">
                           {pct}%
@@ -1099,7 +1099,7 @@ function FinanceContent() {
             <>
               <DonutChart
                 segments={productDonutSegments}
-                centerValue={formatMoney(totalProductRevenue)}
+                centerValue={formatMoneyFull(totalProductRevenue)}
                 centerLabel="إجمالي"
               />
               <div className="mt-4 space-y-2">
@@ -1117,7 +1117,7 @@ function FinanceContent() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-foreground font-medium">
-                          {formatMoney(p.value)}
+                          {formatMoneyFull(p.value)}
                         </span>
                         <span className="text-muted-foreground">
                           {pct}%
@@ -1137,7 +1137,7 @@ function FinanceContent() {
             <AlertTriangle className="w-5 h-5 text-amber" />
             <h3 className="text-sm font-bold text-foreground">إيرادات مهددة</h3>
             {threatenedRevenue.total > 0 && (
-              <span className="mr-auto text-lg font-bold text-amber">{formatMoney(threatenedRevenue.total)}</span>
+              <span className="mr-auto text-lg font-bold text-amber">{formatMoneyFull(threatenedRevenue.total)}</span>
             )}
           </div>
           {loading ? (
@@ -1159,12 +1159,12 @@ function FinanceContent() {
                     </div>
                     <span className="text-xs text-muted-foreground">{threatenedRevenue.overdue.count} عقد</span>
                   </div>
-                  <p className="text-xl font-bold text-cc-red">{formatMoney(threatenedRevenue.overdue.value)}</p>
+                  <p className="text-xl font-bold text-cc-red">{formatMoneyFull(threatenedRevenue.overdue.value)}</p>
                   <div className="mt-2 space-y-1 max-h-[120px] overflow-y-auto">
                     {threatenedRevenue.overdue.items.map(r => (
                       <div key={r.id} className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground truncate flex-1">{r.customer_name}</span>
-                        <span className="text-cc-red font-medium mr-2">{formatMoney(r.plan_price)}</span>
+                        <span className="text-cc-red font-medium mr-2">{formatMoneyFull(r.plan_price)}</span>
                         <span className="text-muted-foreground/60">{r.renewal_date}</span>
                       </div>
                     ))}
@@ -1182,12 +1182,12 @@ function FinanceContent() {
                     </div>
                     <span className="text-xs text-muted-foreground">{threatenedRevenue.in30.count} عقد</span>
                   </div>
-                  <p className="text-xl font-bold text-amber">{formatMoney(threatenedRevenue.in30.value)}</p>
+                  <p className="text-xl font-bold text-amber">{formatMoneyFull(threatenedRevenue.in30.value)}</p>
                   <div className="mt-2 space-y-1 max-h-[120px] overflow-y-auto">
                     {threatenedRevenue.in30.items.map(r => (
                       <div key={r.id} className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground truncate flex-1">{r.customer_name}</span>
-                        <span className="text-amber font-medium mr-2">{formatMoney(r.plan_price)}</span>
+                        <span className="text-amber font-medium mr-2">{formatMoneyFull(r.plan_price)}</span>
                         <span className="text-muted-foreground/60">{r.renewal_date}</span>
                       </div>
                     ))}
@@ -1205,12 +1205,12 @@ function FinanceContent() {
                     </div>
                     <span className="text-xs text-muted-foreground">{threatenedRevenue.in60.count} عقد</span>
                   </div>
-                  <p className="text-xl font-bold text-cyan">{formatMoney(threatenedRevenue.in60.value)}</p>
+                  <p className="text-xl font-bold text-cyan">{formatMoneyFull(threatenedRevenue.in60.value)}</p>
                   <div className="mt-2 space-y-1 max-h-[120px] overflow-y-auto">
                     {threatenedRevenue.in60.items.map(r => (
                       <div key={r.id} className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground truncate flex-1">{r.customer_name}</span>
-                        <span className="text-cyan font-medium mr-2">{formatMoney(r.plan_price)}</span>
+                        <span className="text-cyan font-medium mr-2">{formatMoneyFull(r.plan_price)}</span>
                         <span className="text-muted-foreground/60">{r.renewal_date}</span>
                       </div>
                     ))}
@@ -1257,15 +1257,15 @@ function FinanceContent() {
               <div className="space-y-4">
                 <div className="grid grid-cols-3 gap-3">
                   <div className="p-3 rounded-lg bg-cc-green/10 border border-cc-green/20 text-center">
-                    <p className="text-xl font-bold text-cc-green">{formatMoney(collectedVal)}</p>
+                    <p className="text-xl font-bold text-cc-green">{formatMoneyFull(collectedVal)}</p>
                     <p className="text-[12px] text-muted-foreground mt-0.5">محصّل ({collected.length})</p>
                   </div>
                   <div className="p-3 rounded-lg bg-amber/10 border border-amber/20 text-center">
-                    <p className="text-xl font-bold text-amber">{formatMoney(pendingVal)}</p>
+                    <p className="text-xl font-bold text-amber">{formatMoneyFull(pendingVal)}</p>
                     <p className="text-[12px] text-muted-foreground mt-0.5">معلق ({pending.length})</p>
                   </div>
                   <div className="p-3 rounded-lg bg-cc-red/10 border border-cc-red/20 text-center">
-                    <p className="text-xl font-bold text-cc-red">{formatMoney(overdueVal)}</p>
+                    <p className="text-xl font-bold text-cc-red">{formatMoneyFull(overdueVal)}</p>
                     <p className="text-[12px] text-muted-foreground mt-0.5">متأخر ({overdue.length})</p>
                   </div>
                 </div>
@@ -1311,10 +1311,10 @@ function FinanceContent() {
                           <tr key={e.rep} className="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors">
                             <td className="py-2.5 px-3 text-foreground font-medium whitespace-nowrap">{e.rep === "—" ? "بدون موظف" : e.rep}</td>
                             <td className="py-2.5 px-3 text-center text-muted-foreground">{e.count}</td>
-                            <td className="py-2.5 px-3 text-cyan font-semibold whitespace-nowrap">{formatMoney(e.total)}</td>
-                            <td className="py-2.5 px-3 text-cc-green whitespace-nowrap">{formatMoney(e.collected)}</td>
-                            <td className="py-2.5 px-3 text-amber whitespace-nowrap">{formatMoney(e.pending)}</td>
-                            <td className="py-2.5 px-3 text-cc-red whitespace-nowrap">{formatMoney(e.overdue)}</td>
+                            <td className="py-2.5 px-3 text-cyan font-semibold whitespace-nowrap">{formatMoneyFull(e.total)}</td>
+                            <td className="py-2.5 px-3 text-cc-green whitespace-nowrap">{formatMoneyFull(e.collected)}</td>
+                            <td className="py-2.5 px-3 text-amber whitespace-nowrap">{formatMoneyFull(e.pending)}</td>
+                            <td className="py-2.5 px-3 text-cc-red whitespace-nowrap">{formatMoneyFull(e.overdue)}</td>
                             <td className="py-2.5 px-3 text-center font-bold text-cc-green">{e.total > 0 ? Math.round((e.collected / e.total) * 100) : 0}%</td>
                           </tr>
                         ))}
@@ -1356,7 +1356,7 @@ function FinanceContent() {
                             <td className="py-2.5 px-3 text-foreground whitespace-nowrap">{row.rep}</td>
                             <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap">{row.source}</td>
                             <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap">{row.date || "—"}</td>
-                            <td className="py-2.5 px-3 text-cyan font-semibold">{formatMoney(row.value)}</td>
+                            <td className="py-2.5 px-3 text-cyan font-semibold">{formatMoneyFull(row.value)}</td>
                             <td className="py-2.5 px-3 text-muted-foreground">{row.product}</td>
                             <td className="py-2.5 px-3">
                               <div className="flex items-center justify-center gap-1">
@@ -1436,18 +1436,18 @@ function FinanceContent() {
                   {/* Summary row */}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="p-3 rounded-lg bg-cyan/10 border border-cyan/20 text-center">
-                      <p className="text-xl font-bold text-cyan">{formatMoney(totalPlanned)}</p>
+                      <p className="text-xl font-bold text-cyan">{formatMoneyFull(totalPlanned)}</p>
                       <p className="text-[12px] text-muted-foreground mt-0.5">إجمالي الميزانية</p>
                     </div>
                     <div className="p-3 rounded-lg bg-cc-purple/10 border border-cc-purple/20 text-center">
-                      <p className="text-xl font-bold text-cc-purple">{formatMoney(totalActual)}</p>
+                      <p className="text-xl font-bold text-cc-purple">{formatMoneyFull(totalActual)}</p>
                       <p className="text-[12px] text-muted-foreground mt-0.5">المصروف الفعلي</p>
                     </div>
                     <div className={`p-3 rounded-lg text-center border ${
                       variance >= 0 ? "bg-cc-green/10 border-cc-green/20" : "bg-cc-red/10 border-cc-red/20"
                     }`}>
                       <p className={`text-xl font-bold ${variance >= 0 ? "text-cc-green" : "text-cc-red"}`}>
-                        {variance >= 0 ? "+" : ""}{formatMoney(variance)}
+                        {variance >= 0 ? "+" : ""}{formatMoneyFull(variance)}
                       </p>
                       <p className="text-[12px] text-muted-foreground mt-0.5">{variance >= 0 ? "متبقي من الميزانية" : "تجاوز الميزانية"}</p>
                     </div>
@@ -1520,12 +1520,12 @@ function FinanceContent() {
                                   {b.notes && <span className="text-[12px] text-muted-foreground hidden sm:inline">({b.notes})</span>}
                                 </div>
                               </td>
-                              <td className="py-3 px-3 text-cyan font-semibold">{formatMoney(b.planned_amount)}</td>
-                              <td className="py-3 px-3 text-cc-purple font-semibold">{formatMoney(actual)}</td>
+                              <td className="py-3 px-3 text-cyan font-semibold">{formatMoneyFull(b.planned_amount)}</td>
+                              <td className="py-3 px-3 text-cc-purple font-semibold">{formatMoneyFull(actual)}</td>
                               <td className={`py-3 px-3 font-semibold ${isOver ? "text-cc-red" : "text-cc-green"}`}>
                                 <span className="flex items-center gap-1">
                                   {isOver ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
-                                  {formatMoney(Math.abs(diff))}
+                                  {formatMoneyFull(Math.abs(diff))}
                                 </span>
                               </td>
                               <td className="py-3 px-3">
@@ -1559,10 +1559,10 @@ function FinanceContent() {
                       <tfoot>
                         <tr className="border-t border-border font-bold">
                           <td className="py-3 px-3 text-foreground">الإجمالي</td>
-                          <td className="py-3 px-3 text-cyan">{formatMoney(totalPlanned)}</td>
-                          <td className="py-3 px-3 text-cc-purple">{formatMoney(totalActual)}</td>
+                          <td className="py-3 px-3 text-cyan">{formatMoneyFull(totalPlanned)}</td>
+                          <td className="py-3 px-3 text-cc-purple">{formatMoneyFull(totalActual)}</td>
                           <td className={`py-3 px-3 ${variance >= 0 ? "text-cc-green" : "text-cc-red"}`}>
-                            {variance >= 0 ? "+" : ""}{formatMoney(variance)}
+                            {variance >= 0 ? "+" : ""}{formatMoneyFull(variance)}
                           </td>
                           <td className="py-3 px-3">
                             <span className={`text-xs font-bold ${
@@ -1587,14 +1587,14 @@ function FinanceContent() {
                         <div className="flex items-center gap-2 mb-1">
                           <AlertTriangle className="w-4 h-4 text-amber" />
                           <span className="text-sm font-semibold text-amber">مصاريف خارج الميزانية</span>
-                          <span className="text-xs text-muted-foreground mr-auto">{formatMoney(unbudgetedTotal)}</span>
+                          <span className="text-xs text-muted-foreground mr-auto">{formatMoneyFull(unbudgetedTotal)}</span>
                         </div>
                         <div className="flex flex-wrap gap-1.5 mt-2">
                           {unbudgetedCats.map(cat => {
                             const catTotal = unbudgeted.filter(e => e.category === cat).reduce((s, e) => s + e.amount, 0);
                             return (
                               <span key={cat} className="px-2 py-1 rounded-md bg-amber/15 text-amber text-[13px] font-medium">
-                                {cat}: {formatMoney(catTotal)}
+                                {cat}: {formatMoneyFull(catTotal)}
                               </span>
                             );
                           })}
@@ -1756,16 +1756,16 @@ function FinanceContent() {
                     {/* Key numbers */}
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                       <div className="text-center">
-                        <p className="text-lg font-bold text-cc-purple">{formatMoney(totalStartup)}</p>
+                        <p className="text-lg font-bold text-cc-purple">{formatMoneyFull(totalStartup)}</p>
                         <p className="text-[12px] text-muted-foreground">إجمالي التأسيس</p>
                       </div>
                       <div className="text-center">
-                        <p className="text-lg font-bold text-cyan">{formatMoney(recoveredAmount)}</p>
+                        <p className="text-lg font-bold text-cyan">{formatMoneyFull(recoveredAmount)}</p>
                         <p className="text-[12px] text-muted-foreground">تم استرداده</p>
                       </div>
                       <div className="text-center">
                         <p className={`text-lg font-bold ${isRecovered ? "text-cc-green" : "text-amber"}`}>
-                          {isRecovered ? "0" : formatMoney(remaining)}
+                          {isRecovered ? "0" : formatMoneyFull(remaining)}
                         </p>
                         <p className="text-[12px] text-muted-foreground">المتبقي</p>
                       </div>
@@ -1796,7 +1796,7 @@ function FinanceContent() {
                     <div className="mt-3 pt-3 border-t border-white/[0.06] flex items-center justify-between">
                       <span className="text-xs text-muted-foreground">صافي ربح الشهر الحالي ({MONTHS_AR[selectedMonth - 1]})</span>
                       <span className={`text-sm font-bold ${currentNetProfit >= 0 ? "text-cc-green" : "text-cc-red"}`}>
-                        {currentNetProfit >= 0 ? "+" : ""}{formatMoney(currentNetProfit)}
+                        {currentNetProfit >= 0 ? "+" : ""}{formatMoneyFull(currentNetProfit)}
                       </span>
                     </div>
                   </div>
@@ -1811,7 +1811,7 @@ function FinanceContent() {
                           <div key={cat} className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06] text-center">
                             <div className="w-3 h-3 rounded-full mx-auto mb-1.5" style={{ backgroundColor: color }} />
                             <p className="text-[13px] font-semibold text-foreground truncate">{cat}</p>
-                            <p className="text-xs font-bold mt-0.5" style={{ color }}>{formatMoney(val)}</p>
+                            <p className="text-xs font-bold mt-0.5" style={{ color }}>{formatMoneyFull(val)}</p>
                             <p className="text-[12px] text-muted-foreground">{pct}%</p>
                           </div>
                         );
@@ -1835,7 +1835,7 @@ function FinanceContent() {
                               {cost.paid_date && <span className="text-[12px] text-muted-foreground/60 hidden md:inline">{cost.paid_date}</span>}
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
-                              <span className="text-sm font-bold text-cc-purple">{formatMoney(cost.amount)}</span>
+                              <span className="text-sm font-bold text-cc-purple">{formatMoneyFull(cost.amount)}</span>
                               <button
                                 onClick={() => handleDeleteStartupCost(cost.id)}
                                 className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-cc-red/10 text-muted-foreground hover:text-cc-red transition-all"
