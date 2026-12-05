@@ -51,7 +51,7 @@ import { isFocusActive, useFocusActive } from "@/lib/focus-session";
 // my-day: صفحة كل موظف («يومي») — تعرض بياناته هو فقط
 const ALWAYS_ALLOWED_SLUGS = ["urgent-followup", "mentions", "daily-tasks", "my-day", "integrations"];
 // صفحات للسوبر أدمن فقط حتى لو الصلاحية مفعّلة للموظف
-const SUPER_ONLY_SLUGS = ["finance", "ticket-followups", "health-discipline"];
+const SUPER_ONLY_SLUGS = ["finance", "ticket-followups", "health-discipline", "focus-desk"];
 
 /**
  * أول صفحة داخل المنصة يقدر الموظف يفتحها فعلاً — بمسارها الحقيقي من القائمة (الـslug مو دايماً

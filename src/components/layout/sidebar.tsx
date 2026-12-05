@@ -126,6 +126,8 @@ export const NAV_ITEMS = [
   { label: "أفكار", href: "/ideas", slug: "ideas-board", icon: Lightbulb, color: "amber", group: "المهام" },
   // مساحة شخصية للسوبر أدمن — مستقلة عن مهام MENU (خلال الدوام تطلع مثبّتة أعلى القائمة)
   { label: "العمل الوظيفي", href: "/work", slug: "work", icon: Briefcase, color: "emerald", group: "المهام", superOnly: true },
+  // مساحة شخصية للسوبر أدمن: قائمة مهام جانبية تُسحب لمنطقة التركيز
+  { label: "مكتب الإنجاز", href: "/focus-desk", slug: "focus-desk", icon: Target, color: "orange", group: "المهام", superOnly: true },
   { label: "الإنجازات", href: "/achievements", slug: "achievements", icon: Trophy, color: "amber", group: "المهام" },
   { label: "إدارة المهام", href: "/tasks", slug: "tasks", icon: ListTodo, color: "indigo", group: "المهام" },
   { label: "مهامي", href: "/my-tasks", slug: "my-tasks", icon: UserCheck, color: "cyan", group: "المهام" },
