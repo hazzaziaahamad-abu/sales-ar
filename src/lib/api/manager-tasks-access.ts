@@ -19,3 +19,23 @@ export function parseMinutes(v: unknown): number | null {
 }
 /** ٤٥ دقيقة فأكثر = عميقة. */
 export const kindFor = (minutes: number) => (minutes >= 45 ? "deep" : "shallow");
+
+export const MANAGER_CHECK_COLS = "id, title, every_days, link, last_checked_at, last_note, sort_order, created_at";
+
+/** كل كم يوم (١–٣٦٥) أو null لو غير صالح. */
+export function parseEveryDays(v: unknown): number | null {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= 365 ? n : null;
+}
+/** رابط http(s) فقط — غير ذلك يُرفض (فارغ = حذف الرابط). */
+export function parseLink(v: unknown): string | null {
+  const s = String(v ?? "").trim().slice(0, 500);
+  if (!s) return "";
+  const withProto = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+  try {
+    const u = new URL(withProto);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
