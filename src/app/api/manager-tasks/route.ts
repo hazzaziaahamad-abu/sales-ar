@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { MANAGER_TASK_COLS, getManagerTaskAccess } from "@/lib/api/manager-tasks-access";
+import { MANAGER_TASK_COLS, getManagerTaskAccess, kindFor, parseMinutes } from "@/lib/api/manager-tasks-access";
 
 export const runtime = "nodejs";
 
@@ -18,20 +18,20 @@ export async function GET() {
   return NextResponse.json({ tasks: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
 }
 
-/** POST /api/manager-tasks { title, kind? } → إضافة مهمة لآخر القائمة. */
+/** POST /api/manager-tasks { title, minutes? } → إضافة مهمة لآخر القائمة. */
 export async function POST(req: NextRequest) {
   const access = await getManagerTaskAccess();
   if (access instanceof NextResponse) return access;
   const b = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
   const title = String(b.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!title) return NextResponse.json({ error: "اكتب المهمة" }, { status: 400 });
-  const kind = b.kind === "deep" ? "deep" : "shallow";
+  const minutes = parseMinutes(b.minutes) ?? (b.kind === "deep" ? 90 : 15);
   const { data: last } = await supabaseAdmin
     .from("manager_tasks").select("sort_order").eq("org_id", access.orgId).eq("user_id", access.userId)
     .order("sort_order", { ascending: false }).limit(1).maybeSingle();
   const { data, error } = await supabaseAdmin
     .from("manager_tasks")
-    .insert({ org_id: access.orgId, user_id: access.userId, title, kind, sort_order: (last?.sort_order ?? -1) + 1 })
+    .insert({ org_id: access.orgId, user_id: access.userId, title, planned_minutes: minutes, kind: kindFor(minutes), sort_order: (last?.sort_order ?? -1) + 1 })
     .select(MANAGER_TASK_COLS).single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ task: data });

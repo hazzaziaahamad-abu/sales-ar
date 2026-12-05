@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, GripVertical, Loader2, Play, Plus, Target, Trash2, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SLICE_KINDS, type SliceKind } from "@/lib/focus-slices";
-import { DEFAULT_MINUTES, MANAGER_TASKS_CHANGED_EVENT, MINUTE_PRESETS, startFocus, useFocusSession } from "@/lib/focus-session";
+import { MANAGER_TASKS_CHANGED_EVENT, startFocus, useFocusSession } from "@/lib/focus-session";
 
 /**
  * «مكتب الإنجاز» 🎯 — قائمة مهام المدير في شريط جانبي، تُسحب المهمة لمنطقة التركيز في المنتصف
@@ -17,6 +17,7 @@ export interface ManagerTask {
   title: string;
   notes: string;
   kind: SliceKind;
+  planned_minutes: number;
   minutes_spent: number;
   done_at: string | null;
   sort_order: number;
@@ -24,6 +25,10 @@ export interface ManagerTask {
 }
 
 const num = (n: number) => n.toLocaleString("ar-SA");
+/** مدد الإضافة السريعة — ٤٥ د فأكثر = عميقة 🔥. */
+const ADD_PRESETS = [5, 15, 25, 45, 90];
+const SESSION_PRESETS = [5, 15, 25, 45, 60, 90, 120];
+const kindOf = (m: number): SliceKind => (m >= 45 ? "deep" : "shallow");
 const dayKey = (iso: string | number) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Riyadh" });
 const fmtMin = (m: number) => (m >= 60 ? `${num(Math.floor(m / 60))} س${m % 60 ? ` ${num(m % 60)} د` : ""}` : `${num(m)} د`);
 
@@ -85,9 +90,9 @@ export function FocusDesk() {
       alert((e as Error).message);
     }
   };
-  const add = async (title: string, kind: SliceKind) => {
+  const add = async (title: string, minutes: number) => {
     try {
-      const { task } = await api<{ task: ManagerTask }>("/api/manager-tasks", { method: "POST", body: JSON.stringify({ title, kind }) });
+      const { task } = await api<{ task: ManagerTask }>("/api/manager-tasks", { method: "POST", body: JSON.stringify({ title, minutes }) });
       setTasks((p) => [...p, task]);
       return true;
     } catch (e) {
@@ -173,7 +178,7 @@ export function FocusDesk() {
                 staged={t.id === stagedId} dragging={t.id === dragId}
                 onDragStart={(e) => onDragStart(e, t.id)} onDragOver={() => onDragOverTask(t.id)} onDragEnd={onDragEnd}
                 onStage={() => stage(t.id)} onDone={() => complete(t, true)} onDelete={() => remove(t)}
-                onRename={(title) => patch(t.id, { title })} onKind={(kind) => patch(t.id, { kind })} />
+                onRename={(title) => patch(t.id, { title })} onMinutes={(minutes) => patch(t.id, { minutes })} />
             ))}
           </ul>
         )}
@@ -241,15 +246,15 @@ export function FocusDesk() {
 
 // ─── المكوّنات ────────────────────────────────────────────────────────────────
 
-function QuickAdd({ onAdd }: { onAdd: (title: string, kind: SliceKind) => Promise<boolean> }) {
+function QuickAdd({ onAdd }: { onAdd: (title: string, minutes: number) => Promise<boolean> }) {
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<SliceKind>("shallow");
+  const [minutes, setMinutes] = useState(15);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const t = title.trim();
     if (!t || busy) return;
     setBusy(true);
-    if (await onAdd(t, kind)) setTitle("");
+    if (await onAdd(t, minutes)) setTitle("");
     setBusy(false);
   };
   return (
@@ -263,32 +268,36 @@ function QuickAdd({ onAdd }: { onAdd: (title: string, kind: SliceKind) => Promis
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
         </button>
       </div>
-      <KindToggle value={kind} onChange={setKind} />
+      <MinutesPicker value={minutes} onChange={setMinutes} />
     </div>
   );
 }
 
-function KindToggle({ value, onChange }: { value: SliceKind; onChange: (k: SliceKind) => void }) {
+/** اختيار المدة: ⚡ سطحية (أقل من ٤٥ د) و🔥 عميقة (٤٥ د فأكثر). */
+function MinutesPicker({ value, onChange }: { value: number; onChange: (m: number) => void }) {
   return (
-    <div className="flex gap-1.5">
-      {(["shallow", "deep"] as SliceKind[]).map((k) => (
-        <button key={k} onClick={() => onChange(k)}
-          className={cn("flex-1 text-xs font-bold py-1.5 rounded-full border transition",
-            value === k
-              ? k === "deep" ? "bg-orange-500/15 text-orange-300 border-orange-400/40" : "bg-sky-500/15 text-sky-300 border-sky-400/40"
-              : "border-border text-muted-foreground hover:text-foreground")}>
-          {SLICE_KINDS[k].icon} {SLICE_KINDS[k].label} · {num(DEFAULT_MINUTES[k])} د
-        </button>
-      ))}
+    <div className="grid grid-cols-5 gap-1.5">
+      {ADD_PRESETS.map((m) => {
+        const deep = kindOf(m) === "deep";
+        return (
+          <button key={m} onClick={() => onChange(m)}
+            className={cn("flex items-center justify-center gap-1 text-xs font-bold py-1.5 rounded-full border transition whitespace-nowrap",
+              value === m
+                ? deep ? "bg-orange-500/15 text-orange-300 border-orange-400/40" : "bg-sky-500/15 text-sky-300 border-sky-400/40"
+                : "border-border text-muted-foreground hover:text-foreground")}>
+            <span>{SLICE_KINDS[kindOf(m)].icon}</span><span>{num(m)} د</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function TaskCard({ t, staged, dragging, onDragStart, onDragOver, onDragEnd, onStage, onDone, onDelete, onRename, onKind }: {
+function TaskCard({ t, staged, dragging, onDragStart, onDragOver, onDragEnd, onStage, onDone, onDelete, onRename, onMinutes }: {
   t: ManagerTask; staged: boolean; dragging: boolean;
   onDragStart: (e: React.DragEvent) => void; onDragOver: () => void; onDragEnd: () => void;
   onStage: () => void; onDone: () => void; onDelete: () => void;
-  onRename: (title: string) => void; onKind: (k: SliceKind) => void;
+  onRename: (title: string) => void; onMinutes: (m: number) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(t.title);
@@ -321,10 +330,11 @@ function TaskCard({ t, staged, dragging, onDragStart, onDragOver, onDragEnd, onS
           </p>
         )}
         <div className="flex items-center gap-2 mt-1">
-          <button onClick={() => onKind(deep ? "shallow" : "deep")} title="تبديل النوع"
-            className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border",
+          <button title="تغيير المدة"
+            onClick={() => onMinutes(ADD_PRESETS[(ADD_PRESETS.indexOf(t.planned_minutes) + 1) % ADD_PRESETS.length])}
+            className={cn("flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap",
               deep ? "bg-orange-500/10 text-orange-300 border-orange-400/30" : "bg-sky-500/10 text-sky-300 border-sky-400/25")}>
-            {SLICE_KINDS[t.kind].icon} {SLICE_KINDS[t.kind].label}
+            <span>{SLICE_KINDS[t.kind].icon}</span><span>{num(t.planned_minutes)} د</span>
           </button>
           {t.minutes_spent > 0 && <span className="text-[10px] text-muted-foreground">⏱ {fmtMin(t.minutes_spent)}</span>}
         </div>
@@ -339,10 +349,10 @@ function TaskCard({ t, staged, dragging, onDragStart, onDragOver, onDragEnd, onS
 }
 
 function StagedTask({ t, onBack, onDone }: { t: ManagerTask; onBack: () => void; onDone: () => void }) {
-  const [minutes, setMinutes] = useState(DEFAULT_MINUTES[t.kind]);
+  const [minutes, setMinutes] = useState(t.planned_minutes || 15);
   const k = SLICE_KINDS[t.kind];
   const start = () => {
-    startFocus({ sliceId: t.id, title: t.title, parent: "", kind: t.kind, space: "ideas", manager: true, minutes: Math.min(240, Math.max(5, minutes)) });
+    startFocus({ sliceId: t.id, title: t.title, parent: "", kind: kindOf(minutes), space: "ideas", manager: true, minutes: Math.min(240, Math.max(5, minutes)) });
   };
   return (
     <div className="relative w-full max-w-lg text-center space-y-5 animate-in zoom-in-95 fade-in duration-300">
@@ -355,7 +365,7 @@ function StagedTask({ t, onBack, onDone }: { t: ManagerTask; onBack: () => void;
       <div>
         <p className="text-xs font-semibold text-muted-foreground mb-2">مدة الجلسة</p>
         <div className="flex flex-wrap justify-center gap-2">
-          {MINUTE_PRESETS.map((m) => (
+          {SESSION_PRESETS.map((m) => (
             <button key={m} onClick={() => setMinutes(m)}
               className={cn("px-3.5 py-1.5 rounded-full text-sm font-bold border transition",
                 minutes === m ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:text-foreground")}>
