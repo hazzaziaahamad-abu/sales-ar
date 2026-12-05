@@ -24,7 +24,12 @@ export interface FocusSession {
    * والإنهاء يكتب في focus_sessions/personal_tasks بدل /api/focus-slices.
    */
   personal?: { userId: string; taskId: string };
+  /** «مكتب الإنجاز»: sliceId = معرّف مهمة manager_tasks، والإنهاء يكتب في /api/manager-tasks. */
+  manager?: boolean;
 }
+
+/** يُطلق بعد إنهاء جلسة مهمة من «مكتب الإنجاز» — الصفحة تعيد التحميل. */
+export const MANAGER_TASKS_CHANGED_EVENT = "cc-manager-tasks-changed";
 
 /** يُطلق بعد إنهاء جلسة مهمة شخصية — تبويب الانضباط يعيد التحميل. */
 export const PERSONAL_TASKS_CHANGED_EVENT = "cc-personal-tasks-changed";
@@ -56,7 +61,7 @@ function syncFocusPush(s: FocusSession | null) {
   schedulePush("focus", s.startedAt + s.pausedMs + s.minutes * 60_000, {
     title: "⏰ انتهى وقت التركيز",
     body: `${s.title} — أنجزتها؟ افتح وعلّمها`,
-    url: s.personal ? "/health-discipline" : s.space === "work" ? "/work" : "/ideas",
+    url: s.personal ? "/health-discipline" : s.manager ? "/focus-desk" : s.space === "work" ? "/work" : "/ideas",
   });
 }
 

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { SLICE_KINDS, type FocusSlice } from "@/lib/focus-slices";
 import { endFocusRow, updateTask } from "@/lib/health/discipline-db";
 import {
-  DEFAULT_MINUTES, MINUTE_PRESETS, PERSONAL_TASKS_CHANGED_EVENT, SLICES_CHANGED_EVENT,
+  DEFAULT_MINUTES, MANAGER_TASKS_CHANGED_EVENT, MINUTE_PRESETS, PERSONAL_TASKS_CHANGED_EVENT, SLICES_CHANGED_EVENT,
   elapsedMs, endFocus, startFocus, updateFocus, useFocusActive, useFocusSession,
 } from "@/lib/focus-session";
 
@@ -107,7 +107,7 @@ export function FocusOverlay() {
   const R = 120, C = 2 * Math.PI * R;
 
   const finish = async (done: boolean) => {
-    if (!done && !confirm(s.personal ? "إنهاء الجلسة بدون ما تعلّم المهمة منجزة؟" : "إنهاء الجلسة بدون ما تعلّم الشريحة منجزة؟")) return;
+    if (!done && !confirm(s.personal || s.manager ? "إنهاء الجلسة بدون ما تعلّم المهمة منجزة؟" : "إنهاء الجلسة بدون ما تعلّم الشريحة منجزة؟")) return;
     setBusy(done ? "done" : "end");
     setError(null);
     try {
@@ -119,6 +119,23 @@ export function FocusOverlay() {
         window.dispatchEvent(new Event(PERSONAL_TASKS_CHANGED_EVENT));
         if (done) {
           setCelebrate(`انتهت ✓ — ${num(Math.max(1, minutesSpent))} دقيقة تركيز`);
+          setTimeout(() => setCelebrate(null), 3500);
+        }
+        return;
+      }
+      if (s.manager) {
+        // «مكتب الإنجاز»: نضيف دقائق التركيز للمهمة ونعلّمها منجزة
+        if (done || minutesSpent > 0) {
+          const res = await fetch(`/api/manager-tasks/${s.sliceId}`, {
+            method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...(done ? { done: true } : {}), add_minutes: minutesSpent }),
+          });
+          if (!res.ok && res.status !== 404) throw new Error((await res.json().catch(() => ({}))).error || "تعذّر الحفظ");
+        }
+        endFocus();
+        window.dispatchEvent(new Event(MANAGER_TASKS_CHANGED_EVENT));
+        if (done) {
+          setCelebrate(`مهمة منجزة ✓ — ${num(Math.max(1, minutesSpent))} دقيقة تركيز`);
           setTimeout(() => setCelebrate(null), 3500);
         }
         return;
@@ -161,7 +178,7 @@ export function FocusOverlay() {
       <div className="relative flex items-center justify-between px-5 pt-4">
         <span className={cn("text-xs font-bold px-3 py-1 rounded-full border",
           s.kind === "deep" ? "bg-orange-500/15 text-orange-300 border-orange-400/30" : "bg-sky-500/10 text-sky-300 border-sky-400/25")}>
-          {s.personal ? "⚡ افعلها الآن" : <>{k.icon} وضع التركيز · {k.label}</>}
+          {s.personal ? "⚡ افعلها الآن" : s.manager ? <>🎯 مكتب الإنجاز · {k.label}</> : <>{k.icon} وضع التركيز · {k.label}</>}
         </span>
         <span className="text-[11px] text-muted-foreground">🔕 التذكيرات مؤجلة لين تخلص</span>
       </div>
