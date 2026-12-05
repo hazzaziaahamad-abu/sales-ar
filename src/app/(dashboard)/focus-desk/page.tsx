@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Target } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { FocusDesk } from "@/components/focus-desk/focus-desk";
+import { ManagerChecksBar } from "@/components/focus-desk/manager-checks";
 
 /**
  * «مكتب الإنجاز» — قائمة مهام شخصية للمالك: شريط جانبي ← سحب للمنتصف ← جلسة تركيز.
@@ -31,6 +32,7 @@ export default function FocusDeskPage() {
           <p className="text-xs text-muted-foreground">حط مهامك على الجنب، واسحب وحدة للمنتصف وركّز عليها لين تخلص.</p>
         </div>
       </div>
+      <ManagerChecksBar />
       <FocusDesk />
     </div>
   );
