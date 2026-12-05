@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { MANAGER_TASK_COLS, getManagerTaskAccess } from "@/lib/api/manager-tasks-access";
+import { MANAGER_TASK_COLS, getManagerTaskAccess, kindFor, parseMinutes } from "@/lib/api/manager-tasks-access";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,7 +15,7 @@ async function own(id: string) {
   return { row: data as { id: string; minutes_spent: number } };
 }
 
-/** PATCH /api/manager-tasks/[id] { title?, notes?, kind?, done?, add_minutes? } */
+/** PATCH /api/manager-tasks/[id] { title?, notes?, minutes?, done?, add_minutes? } */
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const { id } = await params;
   const { res, row } = await own(id);
@@ -28,7 +28,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     patch.title = t;
   }
   if (typeof b.notes === "string") patch.notes = b.notes.trim().slice(0, 3000);
-  if (b.kind === "deep" || b.kind === "shallow") patch.kind = b.kind;
+  const minutes = parseMinutes(b.minutes);
+  if (minutes) { patch.planned_minutes = minutes; patch.kind = kindFor(minutes); }
   if (typeof b.done === "boolean") patch.done_at = b.done ? new Date().toISOString() : null;
   const add = Number(b.add_minutes);
   if (Number.isFinite(add) && add > 0) patch.minutes_spent = (row!.minutes_spent ?? 0) + Math.min(600, Math.round(add));
