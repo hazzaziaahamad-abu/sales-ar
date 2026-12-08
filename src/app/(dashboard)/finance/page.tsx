@@ -65,7 +65,7 @@ const COLOR_HEX: Record<string, string> = {
 // بند «موظفي المكتب»: مصروفات فريق المكتب (علي، مريم، تغريد، منال، عواطف، هنا)
 const OFFICE_CATEGORY = "موظفي المكتب";
 const hasEmployeePicker = (cat: string) => cat === "رواتب" || cat === OFFICE_CATEGORY;
-const DEFAULT_CATEGORIES = [OFFICE_CATEGORY, "رواتب", "اتصالات", "استضافة", "إيجار", "تسويق", "مواصلات", "صيانة", "اشتراكات", "مستلزمات", "أخرى"];
+const DEFAULT_CATEGORIES = [OFFICE_CATEGORY, "رواتب", "اتصالات", "استضافة", "إيجار", "تسويق", "إعلانات ميتا", "إعلانات قوقل", "واتي", "مواصلات", "صيانة", "اشتراكات", "مستلزمات", "أخرى"];
 
 const MONTHLY_TARGET = 17500;
 

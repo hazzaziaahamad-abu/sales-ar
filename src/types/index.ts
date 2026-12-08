@@ -838,15 +838,3 @@ export interface ScheduledTaskRun {
   created_at: string;
 }
 
-/** المصروف الفعلي على الإعلانات لشهر حملة وقناة */
-export interface AdSpend {
-  id: string;
-  org_id: string;
-  /** YYYY-MM */
-  month: string;
-  channel: string;
-  amount: number;
-  notes?: string | null;
-  created_at: string;
-  updated_at: string;
-}

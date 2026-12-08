@@ -2,7 +2,7 @@ import { createClient } from "./client";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { todayLocal, saudiDateStr } from "@/lib/utils/format";
 import { buildSubscriberCandidates, diffAgainstExisting, type SubscriberCandidate } from "@/lib/targeting-subscribers";
-import type { Deal, Ticket, Employee, Project, Partnership, KPISnapshot, Review, Renewal, Referral, MonthlyExpense, MonthlyBudget, StartupCost, Marketer, SalesActivity, SalesTarget, RepWeeklyScore, PipPlan, SalesGuideSetting, SalesMessage, SalesMessageRating, FollowUpNote, MentionNotification, PendingDeal, TargetClient, TargetClientLog, GiftOffer, EmployeeTask, Package, AcademyContent, LearningStage, LearningLesson, LearningQuiz, ActivityLog, TrainingKnowledge, ProductFeature, TrainingSessionLog, MarketingPlan, PlanAxis, PlanIdea, DealKpiStage, AdSpend } from "@/types";
+import type { Deal, Ticket, Employee, Project, Partnership, KPISnapshot, Review, Renewal, Referral, MonthlyExpense, MonthlyBudget, StartupCost, Marketer, SalesActivity, SalesTarget, RepWeeklyScore, PipPlan, SalesGuideSetting, SalesMessage, SalesMessageRating, FollowUpNote, MentionNotification, PendingDeal, TargetClient, TargetClientLog, GiftOffer, EmployeeTask, Package, AcademyContent, LearningStage, LearningLesson, LearningQuiz, ActivityLog, TrainingKnowledge, ProductFeature, TrainingSessionLog, MarketingPlan, PlanAxis, PlanIdea, DealKpiStage } from "@/types";
 
 const DEFAULT_ORG = "00000000-0000-0000-0000-000000000001";
 
@@ -4199,33 +4199,7 @@ export async function isInWatchlist(entityId: string): Promise<boolean> {
   return !!data;
 }
 
-// ─── عائد الحملات: مصروف الإعلانات + صفقات الإعلانات ─────────────────────────
-
-export async function fetchAdSpend(): Promise<AdSpend[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from("ad_spend")
-    .select("*")
-    .eq("org_id", getOrgId())
-    .order("month", { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as AdSpend[];
-}
-
-/** يحفظ مصروف شهر/قناة (يستبدل القيمة السابقة) */
-export async function upsertAdSpend(month: string, channel: string, amount: number, notes?: string | null): Promise<AdSpend> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from("ad_spend")
-    .upsert(
-      { org_id: getOrgId(), month, channel, amount, notes: notes ?? null, updated_at: new Date().toISOString() },
-      { onConflict: "org_id,month,channel" }
-    )
-    .select()
-    .single();
-  if (error) throw error;
-  return data as AdSpend;
-}
+// ─── عائد الحملات: صفقات الإعلانات (المصروف من monthly_expenses) ─────────────────────────
 
 export type AdDeal = Pick<Deal, "id" | "client_name" | "client_phone" | "deal_value" | "stage" | "deal_date" | "close_date" | "assigned_rep_name" | "campaign_month" | "campaign_channel" | "campaign_name" | "sales_type">;
 

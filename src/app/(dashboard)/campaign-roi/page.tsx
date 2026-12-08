@@ -2,22 +2,32 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeDollarSign, AlertTriangle, Check, Loader2 } from "lucide-react";
+import { BadgeDollarSign, AlertTriangle, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { fetchAdSpend, upsertAdSpend, fetchAdDeals, updateDeal, createFollowUpNote, type AdDeal } from "@/lib/supabase/db";
-import { CAMPAIGN_CHANNELS, campaignMonthLabel, campaignMonthOptions } from "@/lib/utils/constants";
+import { fetchMonthlyExpenses, fetchAdDeals, updateDeal, createFollowUpNote, type AdDeal } from "@/lib/supabase/db";
+import { CAMPAIGN_CHANNELS, EXPENSE_CHANNEL_MAP, EXPENSE_MARKETING_GENERAL, campaignMonthLabel, campaignMonthOptions } from "@/lib/utils/constants";
 import { formatMoneyFull, formatDate } from "@/lib/utils/format";
-import type { AdSpend } from "@/types";
+import type { MonthlyExpense } from "@/types";
 
 /**
  * «عائد الحملات» — للمدير فقط.
- * المدير يُدخل المصروف لكل شهر حملة وقناة، والصفحة تحسب من صفقات «حملة اعلانية»:
+ * المصروف يُقرأ من مصاريف المالية (التصنيف ← القناة عبر EXPENSE_CHANNEL_MAP، و«تسويق» العام بدون قناة)،
+ * والصفحة تحسب من صفقات «حملة اعلانية»:
  * العملاء المحتملين، المكتملة، الإيراد، العائد على الإعلان، تكلفة العميل.
  * القياس بـ«شهر الحملة» (الشهر الذي جاء منه العميل) وليس شهر الدفع.
  */
 
 const DONE = "مكتملة";
 const UNSET = "غير محدد";
+const GENERAL = "تسويق (بدون قناة)";
+
+/** تصنيف مصروف المالية ← القناة، أو GENERAL للتسويق العام، أو null إن لم يكن تسويقاً */
+function expenseChannel(category: string): string | null {
+  const c = category.trim();
+  const mapped = EXPENSE_CHANNEL_MAP[c] ?? EXPENSE_CHANNEL_MAP[c.toLowerCase()];
+  if (mapped) return mapped;
+  return EXPENSE_MARKETING_GENERAL.includes(c) ? GENERAL : null;
+}
 type Row = { leads: number; closed: number; revenue: number; spend: number };
 const emptyRow = (): Row => ({ leads: 0, closed: 0, revenue: 0, spend: 0 });
 
@@ -34,7 +44,7 @@ export default function CampaignRoiPage() {
   const months = useMemo(() => campaignMonthOptions(), []);
   const [month, setMonth] = useState(months[0]);
   const [deals, setDeals] = useState<AdDeal[]>([]);
-  const [spend, setSpend] = useState<AdSpend[]>([]);
+  const [expenses, setExpenses] = useState<MonthlyExpense[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -44,8 +54,8 @@ export default function CampaignRoiPage() {
 
   useEffect(() => {
     if (!isOwner) return;
-    Promise.all([fetchAdDeals(), fetchAdSpend()])
-      .then(([d, s]) => { setDeals(d); setSpend(s); })
+    Promise.all([fetchAdDeals(), fetchMonthlyExpenses()])
+      .then(([d, e]) => { setDeals(d); setExpenses(e); })
       .catch((e) => setError(e?.message || "تعذّر تحميل البيانات"))
       .finally(() => setLoading(false));
   }, [isOwner]);
@@ -65,9 +75,13 @@ export default function CampaignRoiPage() {
       r.leads++;
       if (d.stage === DONE) { r.closed++; r.revenue += Number(d.deal_value) || 0; }
     }
-    for (const s of spend) cell(s.month, s.channel).spend += Number(s.amount) || 0;
+    for (const e of expenses) {
+      const ch = expenseChannel(e.category || "");
+      if (!ch || !e.year || !e.month) continue;
+      cell(`${e.year}-${String(e.month).padStart(2, "0")}`, ch).spend += Number(e.amount) || 0;
+    }
     return g;
-  }, [deals, spend]);
+  }, [deals, expenses]);
 
   const monthTotal = (m: string): Row => {
     const t = emptyRow();
@@ -83,13 +97,7 @@ export default function CampaignRoiPage() {
   if (authLoading || !isOwner) return null;
 
   const sel = monthTotal(month);
-  const channelRows = [...CAMPAIGN_CHANNELS, UNSET] as string[];
-  const spendOf = (m: string, c: string) => spend.find((s) => s.month === m && s.channel === c);
-
-  async function saveSpend(m: string, c: string, amount: number) {
-    const saved = await upsertAdSpend(m, c, amount, spendOf(m, c)?.notes);
-    setSpend((prev) => [...prev.filter((s) => !(s.month === m && s.channel === c)), saved]);
-  }
+  const channelRows = [...CAMPAIGN_CHANNELS, GENERAL, UNSET] as string[];
 
   async function saveDealCampaign(d: AdDeal, cm: string, ch: string) {
     const updated = await updateDeal(d.id, { campaign_month: cm || null, campaign_channel: ch || null });
@@ -109,7 +117,7 @@ export default function CampaignRoiPage() {
           </div>
           <div>
             <h1 className="text-xl font-extrabold text-foreground">عائد الحملات</h1>
-            <p className="text-xs text-muted-foreground">كم صرفنا على كل قناة، وكم جابت — حسب شهر الحملة وليس شهر الدفع.</p>
+            <p className="text-xs text-muted-foreground">كم صرفنا على كل قناة، وكم جابت — حسب شهر الحملة وليس شهر الدفع. المصروف من صفحة المالية.</p>
           </div>
         </div>
         <select
@@ -137,7 +145,7 @@ export default function CampaignRoiPage() {
           </div>
 
           {/* حسب القناة — مع إدخال المصروف */}
-          <Section title={`حسب القناة — ${campaignMonthLabel(month)}`} hint="اكتب المصروف واضغط خارج الخانة للحفظ">
+          <Section title={`حسب القناة — ${campaignMonthLabel(month)}`} hint="المصروف من المالية: «إعلانات ميتا» / «إعلانات قوقل» / «واتي»، و«تسويق» العام يظهر بدون قناة">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] text-muted-foreground border-b border-border">
@@ -148,15 +156,11 @@ export default function CampaignRoiPage() {
               <tbody>
                 {channelRows.map((c) => {
                   const r = grid.get(month)?.get(c) ?? emptyRow();
-                  if (c === UNSET && r.leads === 0) return null;
+                  if ((c === UNSET || c === GENERAL) && r.leads === 0 && r.spend === 0) return null;
                   return (
                     <tr key={c} className="border-b border-border/50">
-                      <Td className="font-semibold">{c === UNSET ? <span className="text-amber-400">{UNSET}</span> : c}</Td>
-                      <Td>
-                        {c === UNSET ? "—" : (
-                          <SpendInput key={`${month}-${c}`} initial={spendOf(month, c)?.amount ?? 0} onSave={(v) => saveSpend(month, c, v)} />
-                        )}
-                      </Td>
+                      <Td className="font-semibold">{c === UNSET || c === GENERAL ? <span className="text-amber-400">{c}</span> : c}</Td>
+                      <Td>{formatMoneyFull(r.spend)}</Td>
                       <Td>{r.leads}</Td>
                       <Td>{r.closed}</Td>
                       <Td>{pct(ratio(r.closed, r.leads))}</Td>
@@ -297,36 +301,6 @@ function MissingRow({ d, months, onSave }: { d: AdDeal; months: string[]; onSave
         </button>
       </Td>
     </tr>
-  );
-}
-
-function SpendInput({ initial, onSave }: { initial: number; onSave: (v: number) => Promise<void> }) {
-  const [val, setVal] = useState(initial ? String(initial) : "");
-  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-
-  async function commit() {
-    const n = Number(val.replace(/[^\d.]/g, "")) || 0;
-    if (n === (Number(initial) || 0)) return;
-    setState("saving");
-    try { await onSave(n); setState("saved"); setTimeout(() => setState("idle"), 1500); } catch { setState("error"); }
-  }
-
-  return (
-    <div className="flex items-center gap-1.5">
-      <input
-        inputMode="decimal"
-        value={val}
-        onChange={(e) => setVal(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-        placeholder="0"
-        dir="ltr"
-        className={`h-8 w-24 rounded-md border bg-background px-2 text-sm text-left ${state === "error" ? "border-red-500" : "border-input"}`}
-      />
-      {state === "saving" && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
-      {state === "saved" && <Check className="w-3.5 h-3.5 text-emerald-400" />}
-      {state === "error" && <span className="text-[10px] text-red-400">لم يُحفظ</span>}
-    </div>
   );
 }
 

@@ -5,6 +5,14 @@ export const CAMPAIGN_SOURCES = ["حملة اعلانية", "من ارقام ع�
 export const AD_SOURCE = "حملة اعلانية";
 /** قنوات الإعلانات المدفوعة (مطابقة لقيد deals.campaign_channel و ad_spend.channel) */
 export const CAMPAIGN_CHANNELS = ["ميتا", "واتي", "قوقل"] as const;
+/** تصنيفات مصاريف المالية التي تُحسب على قناة إعلانية (صفحة «عائد الحملات») */
+export const EXPENSE_CHANNEL_MAP: Record<string, string> = {
+  "إعلانات ميتا": "ميتا", "اعلانات ميتا": "ميتا", "ميتا": "ميتا", "meta": "ميتا",
+  "إعلانات قوقل": "قوقل", "اعلانات قوقل": "قوقل", "قوقل": "قوقل", "google": "قوقل",
+  "واتي": "واتي", "wati": "واتي",
+};
+/** تصنيفات مصاريف تسويق عامة — تدخل في مصروف الشهر بدون قناة */
+export const EXPENSE_MARKETING_GENERAL = ["تسويق", "إعلانات", "اعلانات"];
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 /** «نوفمبر 2026» من YYYY-MM */
 export function campaignMonthLabel(ym?: string | null): string {
