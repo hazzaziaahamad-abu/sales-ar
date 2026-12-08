@@ -24,6 +24,10 @@ export interface Deal {
   loss_note?: string | null;
   /** شهر الحملة (YYYY-MM) — إلزامي في النموذج لمصدر «حملة اعلانية» */
   campaign_month?: string | null;
+  /** قناة الحملة: ميتا / واتي / قوقل — إلزامية في النموذج لمصدر «حملة اعلانية» */
+  campaign_channel?: string | null;
+  /** اسم الحملة (اختياري) */
+  campaign_name?: string | null;
   category?: string;
   notes?: string;
   last_contact?: string;
@@ -832,4 +836,17 @@ export interface ScheduledTaskRun {
     error?: string;
   } | null;
   created_at: string;
+}
+
+/** المصروف الفعلي على الإعلانات لشهر حملة وقناة */
+export interface AdSpend {
+  id: string;
+  org_id: string;
+  /** YYYY-MM */
+  month: string;
+  channel: string;
+  amount: number;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
 }

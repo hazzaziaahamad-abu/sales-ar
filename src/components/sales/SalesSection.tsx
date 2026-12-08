@@ -12,7 +12,7 @@ import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
 import { MyCallRequests } from "@/components/tasks/MyCallRequests";
 import { useAuth } from "@/lib/auth-context";
 import { useTopbarControls } from "@/components/layout/topbar-context";
-import { STAGES, SOURCES, SOURCE_COLORS, PLANS, CAMPAIGN_SOURCES, campaignMonthLabel, campaignMonthOptions } from "@/lib/utils/constants";
+import { STAGES, SOURCES, SOURCE_COLORS, PLANS, CAMPAIGN_SOURCES, AD_SOURCE, CAMPAIGN_CHANNELS, campaignMonthLabel, campaignMonthOptions } from "@/lib/utils/constants";
 
 import SalesKPIsView from "@/components/SalesKPIsView";
 import { revenueCutoff, visibleAmount } from "@/lib/revenue-visibility";
@@ -199,6 +199,8 @@ const EMPTY_FORM = {
   assigned_rep_name: "",
   source: "حملة اعلانية",
   campaign_month: "",
+  campaign_channel: "",
+  campaign_name: "",
   stage: "قيد التواصل",
   plan: "",
   deal_date: todayLocal(),
@@ -325,6 +327,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [campaignError, setCampaignError] = useState(false);
+  const [channelError, setChannelError] = useState(false);
   const [reasonError, setReasonError] = useState(false);
 
   /* delete confirmation */
@@ -1303,6 +1306,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, assigned_rep_name: authUser?.name || "" });
     setCampaignError(false);
+    setChannelError(false);
     setReasonError(false);
     setModalOpen(true);
   }
@@ -1316,6 +1320,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
       assigned_rep_name: deal.assigned_rep_name || "",
       source: deal.source || "حملة اعلانية",
       campaign_month: deal.campaign_month || "",
+      campaign_channel: deal.campaign_channel || "",
+      campaign_name: deal.campaign_name || "",
       stage: deal.stage,
       plan: deal.plan || "",
       deal_date: deal.deal_date || todayLocal(),
@@ -1331,6 +1337,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
       loss_note: deal.loss_note || (deal.loss_reason && !LOSS_REASONS.includes(deal.loss_reason) ? deal.loss_reason : ""),
     });
     setCampaignError(false);
+    setChannelError(false);
     setReasonError(false);
     setModalOpen(true);
   }
@@ -1357,7 +1364,15 @@ export function SalesSection({ salesType }: SalesPageProps) {
       document.getElementById("deal-campaign-month")?.focus();
       return;
     }
+    // قناة الحملة (ميتا / واتي / قوقل) إلزامية لمصدر «حملة اعلانية»
+    const needsChannel = form.source === AD_SOURCE;
+    if (needsChannel && !form.campaign_channel) {
+      setChannelError(true);
+      document.getElementById("deal-campaign-channel")?.focus();
+      return;
+    }
     setCampaignError(false);
+    setChannelError(false);
     // السبب إجباري لما تتحدد المرحلة «غير مهتم» / «غير متجاوب» / «مرفوض مع سبب»
     // (عند إضافة صفقة جديدة بهالمراحل، أو تغيير المرحلة لها — تعديل صفقة قديمة على نفس مرحلتها ما يتأثر)
     const prevStage = editingId ? deals.find((d) => d.id === editingId)?.stage : undefined;
@@ -1369,6 +1384,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
     }
     setReasonError(false);
     const campaignMonth = needsCampaign ? form.campaign_month : null;
+    const campaignChannel = needsChannel ? form.campaign_channel : null;
+    const campaignName = needsChannel ? form.campaign_name.trim() || null : null;
     setSaving(true);
     try {
       const dealDate = form.deal_date;
@@ -1387,6 +1404,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
           assigned_rep_name: form.assigned_rep_name,
           source: form.source,
           campaign_month: campaignMonth,
+          campaign_channel: campaignChannel,
+          campaign_name: campaignName,
           stage: form.stage,
           plan: form.plan || undefined,
           deal_date: form.deal_date,
@@ -1417,6 +1436,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
           }
           if ((oldDeal.source || "") !== form.source) changes.push(`المصدر: ${oldDeal.source || "—"} ← ${form.source}`);
           if ((oldDeal.campaign_month || "") !== (campaignMonth || "")) changes.push(`شهر الحملة: ${campaignMonthLabel(oldDeal.campaign_month) || "—"} ← ${campaignMonthLabel(campaignMonth) || "—"}`);
+          if ((oldDeal.campaign_channel || "") !== (campaignChannel || "")) changes.push(`قناة الحملة: ${oldDeal.campaign_channel || "—"} ← ${campaignChannel || "—"}`);
+          if ((oldDeal.campaign_name || "") !== (campaignName || "")) changes.push(`اسم الحملة: ${oldDeal.campaign_name || "—"} ← ${campaignName || "—"}`);
           if (changes.length > 0) {
             createFollowUpNote("deal", editingId, `📝 تحديث تلقائي:\n${changes.join("\n")}`, author).catch(console.error);
           }
@@ -1447,6 +1468,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
           added_by_name: authUser?.name || undefined,
           source: form.source,
           campaign_month: campaignMonth,
+          campaign_channel: campaignChannel,
+          campaign_name: campaignName,
           stage: form.stage,
           plan: form.plan || undefined,
           deal_date: form.deal_date,
@@ -2466,7 +2489,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-xs">
                     {deal.source || "—"}
-                    {deal.campaign_month && <span className="block text-[10px] text-cyan">{campaignMonthLabel(deal.campaign_month)}</span>}
+                    {deal.campaign_month && <span className="block text-[10px] text-cyan">{campaignMonthLabel(deal.campaign_month)}{deal.campaign_channel ? ` · ${deal.campaign_channel}` : ""}</span>}
                   </TableCell>
                   <TableCell>
                     {deal.category ? (
@@ -3726,6 +3749,34 @@ export function SalesSection({ salesType }: SalesPageProps) {
                     ? `حدّد ${form.source === "من ارقام عشوائية" ? "شهر الاستهداف" : "شهر الحملة"} قبل الحفظ`
                     : form.source === "من ارقام عشوائية" ? "الشهر الذي استُهدف فيه الرقم أول مرة، وليس شهر الدفع" : "شهر الإعلان الذي تواصل منه العميل، وليس شهر الدفع"}
                 </p>
+              </div>
+            )}
+
+            {/* قناة الحملة + اسمها — القناة إلزامية لمصدر «حملة اعلانية» */}
+            {form.source === AD_SOURCE && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="deal-campaign-channel">قناة الحملة <span className="text-red-400">*</span></Label>
+                  <select
+                    id="deal-campaign-channel"
+                    value={form.campaign_channel}
+                    onChange={(e) => { setForm({ ...form, campaign_channel: e.target.value }); if (e.target.value) setChannelError(false); }}
+                    className={`h-9 w-full rounded-md border bg-background px-3 text-sm ${channelError ? "border-red-500" : "border-input"}`}
+                  >
+                    <option value="">اختر القناة</option>
+                    {CAMPAIGN_CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  {channelError && <p className="text-[11px] text-red-400">حدّد قناة الحملة قبل الحفظ</p>}
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="deal-campaign-name">اسم الحملة <span className="text-muted-foreground text-[11px]">(اختياري)</span></Label>
+                  <Input
+                    id="deal-campaign-name"
+                    value={form.campaign_name}
+                    onChange={(e) => setForm({ ...form, campaign_name: e.target.value })}
+                    placeholder="مثال: عرض ديسمبر"
+                  />
+                </div>
               </div>
             )}
 
