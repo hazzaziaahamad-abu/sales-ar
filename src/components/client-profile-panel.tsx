@@ -15,6 +15,7 @@ import { ManagementChat } from "@/components/ManagementChat";
 import { useAuth } from "@/lib/auth-context";
 import { Search, Phone, User, ShoppingBag, RefreshCw, Headphones, FileText, ChevronDown, ChevronUp, Clock, X, Pencil, Check, StickyNote, BarChart2, Trophy, MessageSquarePlus, Send, AtSign, Bell, BellOff, CalendarClock, ShieldCheck, ShieldOff, Plus, PhoneCall, Sparkles, Lock, LockOpen, Loader2, AlertTriangle } from "lucide-react";
 import type { Deal, Renewal, Ticket, FollowUpNote, DealKpiStage, Employee } from "@/types";
+import { expiryFromRenewals } from "@/lib/targeting-subscribers";
 
 const STAGE_COLORS: Record<string, string> = {
   "مكتملة": "bg-emerald-500/15 text-emerald-400 border-emerald-500/20",
@@ -965,11 +966,8 @@ export function ClientProfilePanel({ open, onClose, initialQuery, highlightNoteI
     .map(r => r.payment_date!.slice(0, 10))
     .sort()
     .pop() || "";
-  const renewalDerivedEnd = _nonCancelledRenewals
-    .filter(r => r.renewal_date)
-    .map(r => r.renewal_date.slice(0, 10))
-    .sort()
-    .pop() || "";
+  // موعد التجديد المكتمل يعني أن الاشتراك تجدّد لسنة إضافية: النهاية = أقرب تجديد مفتوح، وإلا آخر تجديد مكتمل + سنة
+  const renewalDerivedEnd = expiryFromRenewals(_nonCancelledRenewals) || "";
   const effectiveSubEnd = renewalDerivedEnd || subEnd;
 
   const totalDeals = data?.deals.length || 0;

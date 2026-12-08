@@ -70,7 +70,7 @@ function addYear(date: string): string {
  * the expiry): the earliest still-open renewal after the last completed one,
  * otherwise the last completed renewal's date + one year.
  */
-function expiryFromRenewals(rows: Renewal[]): string | undefined {
+export function expiryFromRenewals(rows: Renewal[]): string | undefined {
   const dated = rows.filter((r) => r.renewal_date && r.status !== "ملغي بسبب");
   const lastDone = dated
     .filter((r) => r.status === "مكتمل")
