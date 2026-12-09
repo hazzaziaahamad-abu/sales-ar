@@ -18,9 +18,11 @@ interface FollowUpLogProps {
   entityType: "deal" | "renewal" | "ticket";
   entityId: string;
   entityName: string;
+  /** Called after a note is added / edited / deleted */
+  onNotesChanged?: () => void;
 }
 
-export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUpLogProps) {
+export function FollowUpLogButton({ entityType, entityId, entityName, onNotesChanged }: FollowUpLogProps) {
   const [open, setOpen] = useState(false);
   const [notes, setNotes] = useState<FollowUpNote[]>([]);
   const [newNote, setNewNote] = useState("");
@@ -145,6 +147,7 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
       const authorName = user?.name || user?.email || "مستخدم";
       const created = await createFollowUpNote(entityType, entityId, newNote.trim(), authorName);
       setNotes((prev) => [created, ...prev]);
+      onNotesChanged?.();
 
       const mentionedNames = extractMentions(newNote);
       console.log("[mention] extracted names:", mentionedNames, "from mention list:", mentionNames);
@@ -174,6 +177,7 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
       const editorName = user?.name || user?.email || "مستخدم";
       const updated = await updateFollowUpNote(noteId, editText.trim(), editorName);
       setNotes((prev) => prev.map((n) => (n.id === noteId ? updated : n)));
+      onNotesChanged?.();
       setEditingId(null);
       setEditText("");
     } catch (err) {
@@ -214,6 +218,7 @@ export function FollowUpLogButton({ entityType, entityId, entityName }: FollowUp
     try {
       await deleteFollowUpNote(noteId);
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      onNotesChanged?.();
       setDeletingId(null);
     } catch (err) {
       console.error(err);

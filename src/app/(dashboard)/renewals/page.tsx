@@ -13,6 +13,7 @@ import {
   deleteRenewal,
   createFollowUpNote,
   fetchRecentFollowUpNotes,
+  fetchLatestRenewalNotes,
   fetchQuoteCommitments,
   addQuoteCommitment,
   removeQuoteCommitment,
@@ -92,6 +93,7 @@ import {
   ThumbsUp,
   Bell,
   AlertTriangle,
+  PhoneOff,
   User,
   Archive,
   ChevronDown,
@@ -204,6 +206,32 @@ function getPlanRecommendation(planName: string): { text: string; color: string;
     return { text: "✨ ذكّره بالمميزات غير المستخدمة", color: "text-amber", bg: "bg-amber-dim" };
   if (p.includes("متقدم") || p.includes("premium") || p.includes("pro") || p.includes("enterprise") || p.includes("business") || p.includes("احترافي"))
     return { text: "🎁 اعرض خصم ولاء للاحتفاظ به", color: "text-cc-green", bg: "bg-green-dim" };
+  return null;
+}
+
+/* ─── Problem detection from latest follow-up note (closed / no answer / wrong number) ─── */
+type RenewalIssue = "مقفل" | "لا يرد" | "رقم خطأ";
+const ISSUE_PATTERNS: { label: RenewalIssue; keys: string[] }[] = [
+  { label: "رقم خطأ", keys: ["رقمخطا", "رقمغلط", "الرقمخطا", "الرقمغلط", "رقمغيرصحيح", "الرقمغيرصحيح", "رقمخاطي", "خارجالخدمه", "الرقمغيرمستخدم", "رقمغيرمستخدم", "غيرموجود"] },
+  { label: "مقفل", keys: ["مقفل", "مقفول", "مغلق", "مسكر", "مطفي", "مطفا", "مغلوق", "غيرمتاح", "لايمكنالاتصال", "لايمكنالوصول"] },
+  { label: "لا يرد", keys: ["مايرد", "لايرد", "لميرد", "مارد", "ماردوا", "مايردون", "لايجيب", "مايجاوب", "لايجاوب", "مايرفع", "عدمالرد", "بدونرد", "لاتوجداستجابه", "مافيرد", "ماحدرد", "noanswer"] },
+];
+function normalizeArabic(t: string): string {
+  return t
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/ئ|ؤ/g, "ي")
+    .replace(/\s+/g, "");
+}
+function detectRenewalIssue(note?: string): RenewalIssue | null {
+  if (!note) return null;
+  const n = normalizeArabic(note);
+  for (const p of ISSUE_PATTERNS) {
+    if (p.keys.some((k) => n.includes(k))) return p.label;
+  }
   return null;
 }
 
@@ -444,6 +472,7 @@ export default function RenewalsPage() {
   const [tableCustomFrom, setTableCustomFrom] = useState("");
   const [tableCustomTo, setTableCustomTo] = useState("");
   const [silentFilter, setSilentFilter] = useState(false);
+  const [issueFilter, setIssueFilter] = useState(false);
   const PENDING_STATUSES = new Set(["مجدول", "مجدول تجديد", "جاري المتابعة", "انتظار الدفع"]);
   const listBase = statusFilter === "ملغي بسبب" ? monthFilteredRenewals : monthRenewals;
   const repFilteredRenewals = repFilter
@@ -461,13 +490,23 @@ export default function RenewalsPage() {
         return s >= _renewalDateBounds[0] && s <= _renewalDateBounds[1];
       })
     : statusFilteredRenewals;
+  /* ─── Latest follow-up note per renewal (preview + issue filter) ─── */
+  const [latestNotes, setLatestNotes] = useState<Record<string, string>>({});
+  const reloadLatestNotes = useCallback(() => {
+    fetchLatestRenewalNotes().then(setLatestNotes).catch(console.error);
+  }, []);
+  useEffect(() => { reloadLatestNotes(); }, [renewals, reloadLatestNotes]);
+
+  const isUnpaidActive = (r: Renewal) => r.status !== "مكتمل" && r.status !== "ملغي بسبب";
+  const getRenewalIssue = (r: Renewal) => (isUnpaidActive(r) ? detectRenewalIssue(latestNotes[r.id]) : null);
   const applySilentAndSearch = (list: Renewal[]) => {
+    const withIssue = issueFilter ? list.filter((r) => getRenewalIssue(r) !== null) : list;
     const silent = silentFilter
-      ? list.filter(r => {
+      ? withIssue.filter(r => {
           if (r.status === "مكتمل" || r.status === "ملغي بسبب") return false;
           return Math.floor((Date.now() - new Date(r.updated_at).getTime()) / 86400000) >= 7;
         })
-      : list;
+      : withIssue;
     return clientSearch
       ? silent.filter((r) => r.customer_name.toLowerCase().includes(clientSearch.toLowerCase()) || (r.client_code && r.client_code.toLowerCase().includes(clientSearch.toLowerCase())))
       : silent;
@@ -504,20 +543,7 @@ export default function RenewalsPage() {
   }, [orgId]);
 
   /* ─── Latest follow-up notes per renewal (for conversation history preview) ─── */
-  const [latestNotes, setLatestNotes] = useState<Record<string, string>>({});
   const [notifDismissed, setNotifDismissed] = useState(false);
-
-  useEffect(() => {
-    fetchRecentFollowUpNotes(300)
-      .then((notes) => {
-        const map: Record<string, string> = {};
-        notes.filter(n => n.entity_type === "renewal").forEach(n => {
-          if (!map[n.entity_id]) map[n.entity_id] = n.note;
-        });
-        setLatestNotes(map);
-      })
-      .catch(console.error);
-  }, [renewals]);
 
   /* ─── Quote Commitment ─── */
   const todayStr = todayLocal();
@@ -913,7 +939,7 @@ export default function RenewalsPage() {
   const totalPages = Math.max(1, Math.ceil(prioritySorted.length / PAGE_SIZE));
   const paginatedRenewals = prioritySorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  useEffect(() => { setCurrentPage(1); }, [statusFilter, clientSearch, globalSearch, salesTypeTab, summaryFilter, monthFilter, tableDateFilter, tableCustomFrom, tableCustomTo, focusFilter, silentFilter]);
+  useEffect(() => { setCurrentPage(1); }, [statusFilter, clientSearch, globalSearch, salesTypeTab, summaryFilter, monthFilter, tableDateFilter, tableCustomFrom, tableCustomTo, focusFilter, silentFilter, issueFilter]);
 
   /* ─── Excel template download ─── */
   const [uploadStatus, setUploadStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
@@ -1521,6 +1547,21 @@ export default function RenewalsPage() {
             صامت +7 أيام
           </button>
           <button
+            onClick={() => setIssueFilter(v => !v)}
+            className={`flex items-center gap-1.5 text-[12px] px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
+              issueFilter
+                ? "bg-amber/15 border-amber/40 text-amber font-semibold"
+                : "border-border text-muted-foreground hover:text-foreground hover:bg-white/[0.06]"
+            }`}
+            title="تجديدات لم تُدفع وآخر تعليق في السجل يشير لمشكلة: الرقم مقفل / لا يرد / رقم خطأ"
+          >
+            <PhoneOff className="w-3 h-3" />
+            فيها خلل
+            <span className={`text-[11px] px-1.5 rounded-full ${issueFilter ? "bg-amber/25" : "bg-white/[0.08]"}`}>
+              {dateFilteredRenewals.filter((r) => getRenewalIssue(r) !== null).length}
+            </span>
+          </button>
+          <button
             onClick={selectAllVisible}
             className="text-[12px] px-2.5 py-1.5 rounded-lg border border-cyan/30 text-cyan hover:bg-cyan/10 transition-colors whitespace-nowrap"
             title="تحديد الكل كهدف يومي"
@@ -1616,6 +1657,15 @@ export default function RenewalsPage() {
                               تم الإنجاز
                             </span>
                           )}
+                          {(() => {
+                            const issue = getRenewalIssue(renewal);
+                            return issue ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber/15 text-amber font-medium" title={latestNotes[renewal.id]}>
+                                <PhoneOff className="w-3 h-3" />
+                                {issue}
+                              </span>
+                            ) : null;
+                          })()}
                         </div>
                         {latestNotes[renewal.id] && (
                           <p className="text-[11px] text-muted-foreground max-w-[220px] truncate leading-tight" title={latestNotes[renewal.id]}>
@@ -1703,7 +1753,7 @@ export default function RenewalsPage() {
                         })()}
                         <WatchlistPinButton entityType="renewal" entityId={renewal.id} entityName={renewal.customer_name} section="/renewals" />
                         <div className="relative">
-                          <FollowUpLogButton entityType="renewal" entityId={renewal.id} entityName={renewal.customer_name} />
+                          <FollowUpLogButton entityType="renewal" entityId={renewal.id} entityName={renewal.customer_name} onNotesChanged={reloadLatestNotes} />
                           {renewal.status !== "مكتمل" && renewal.status !== "ملغي بسبب" && (() => {
                             const daysSince = Math.floor((Date.now() - new Date(renewal.updated_at).getTime()) / 86400000);
                             if (daysSince < 3) return null;
@@ -2394,7 +2444,7 @@ export default function RenewalsPage() {
                         <TableCell>
                           <div className="flex items-center justify-center gap-1">
                             <WatchlistPinButton entityType="renewal" entityId={renewal.id} entityName={renewal.customer_name} section="/renewals" />
-                            <FollowUpLogButton entityType="renewal" entityId={renewal.id} entityName={renewal.customer_name} />
+                            <FollowUpLogButton entityType="renewal" entityId={renewal.id} entityName={renewal.customer_name} onNotesChanged={reloadLatestNotes} />
                             <Button variant="ghost" size="icon-xs" onClick={() => openEditModal(renewal)} title="تعديل">
                               <Pencil className="w-3.5 h-3.5" />
                             </Button>

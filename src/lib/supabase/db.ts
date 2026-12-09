@@ -1842,6 +1842,30 @@ export async function fetchDealIdsWithCallMentions(): Promise<Set<string>> {
   return ids;
 }
 
+/** Latest follow-up note text per renewal (paged, newest first). */
+export async function fetchLatestRenewalNotes(): Promise<Record<string, string>> {
+  const supabase = createClient();
+  const orgId = getOrgId();
+  const map: Record<string, string> = {};
+  const PAGE = 1000;
+  for (let from = 0; from < 20000; from += PAGE) {
+    const { data, error } = await supabase
+      .from("follow_up_notes")
+      .select("entity_id, note, created_at")
+      .eq("org_id", orgId)
+      .eq("entity_type", "renewal")
+      .order("created_at", { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const n of data ?? []) {
+      const id = n.entity_id as string;
+      if (!(id in map)) map[id] = n.note as string;
+    }
+    if (!data || data.length < PAGE) break;
+  }
+  return map;
+}
+
 export async function fetchRecentFollowUpNotes(limit = 20): Promise<(FollowUpNote & { entity_name?: string })[]> {
   const supabase = createClient();
   const orgId = getOrgId();
