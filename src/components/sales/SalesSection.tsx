@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Deal, Marketer, Package, Employee, EmployeeTask } from "@/types";
 import { triggerSaleCelebration } from "@/components/layout/sale-celebration";
-import { fetchDeals, createDeal, updateDeal, deleteDeal, fetchMarketers, createFollowUpNote, fetchRecentFollowUpNotes, fetchPackages, fetchQuoteCommitments, addQuoteCommitment, removeQuoteCommitment, fetchEmployees, fetchEmployeeTasks, createEmployeeTask, createDealKpiStages, upsertDailyGoal, fetchDailyGoals, pingPresence, fetchPresence, fetchTargetedDealIds, fetchDealLastManualNoteAt, fetchDealIdsWithCallMentions, addDealToTargeting, removeDealFromTargeting, fetchDealPhones, type DealPhoneRow } from "@/lib/supabase/db";
+import { fetchDeals, createDeal, updateDeal, deleteDeal, fetchMarketers, createFollowUpNote, fetchRecentFollowUpNotes, fetchPackages, fetchQuoteCommitments, addQuoteCommitment, removeQuoteCommitment, fetchEmployees, fetchEmployeeTasks, createEmployeeTask, createDealKpiStages, upsertDailyGoal, fetchDailyGoals, pingPresence, fetchPresence, fetchTargetedDealIds, fetchDealLastManualNoteAt, fetchLatestManualNotes, fetchDealIdsWithCallMentions, addDealToTargeting, removeDealFromTargeting, fetchDealPhones, type DealPhoneRow } from "@/lib/supabase/db";
 import { checkDealsForFollowUp, buildFollowUpTask, type FollowUpAction } from "@/lib/auto-followup";
 import { StarEmployeeCard, Leaderboard } from "@/components/star-employee";
 import { AssignTaskModal } from "@/components/tasks/AssignTaskModal";
 import { MyCallRequests } from "@/components/tasks/MyCallRequests";
 import { useAuth } from "@/lib/auth-context";
 import { useTopbarControls } from "@/components/layout/topbar-context";
+import { detectNoteIssue } from "@/lib/utils/note-issues";
 import { STAGES, SOURCES, SOURCE_COLORS, PLANS, CAMPAIGN_SOURCES, AD_SOURCE, CAMPAIGN_CHANNELS, campaignMonthLabel, campaignMonthOptions } from "@/lib/utils/constants";
 
 import SalesKPIsView from "@/components/SalesKPIsView";
@@ -91,6 +92,7 @@ import {
   Tag,
   Layers,
   Megaphone,
+  PhoneOff,
 } from "lucide-react";
 import MeetingPlanButton from "@/components/sales/MeetingPlanButton";
 
@@ -698,6 +700,13 @@ export function SalesSection({ salesType }: SalesPageProps) {
     // نعيد الجلب عند كل تغيير عشان الملاحظات الجديدة تُحتسب
     fetchDealLastManualNoteAt().then(setLastManualNoteAt).catch(console.error);
   }, [noLogFilter]);
+  // «فيها خلل»: صفقة مفتوحة وآخر ملاحظة مكتوبة تقول الرقم مقفل / ما يرد / رقم خطأ
+  const [issueOnly, setIssueOnly] = useState(false);
+  const [latestDealNotes, setLatestDealNotes] = useState<Record<string, string>>({});
+  const reloadLatestDealNotes = useCallback(() => {
+    fetchLatestManualNotes("deal").then(setLatestDealNotes).catch(console.error);
+  }, []);
+  useEffect(() => { reloadLatestDealNotes(); }, [deals.length, reloadLatestDealNotes]);
   // صفقات فيها منشن لفريق الاتصال (منال، تغريد، عواطف، هنا، علي، مريم)
   const [callMentionOnly, setCallMentionOnly] = useState(false);
   const [callMentionIds, setCallMentionIds] = useState<Set<string> | null>(null);
@@ -888,8 +897,10 @@ export function SalesSection({ salesType }: SalesPageProps) {
     const ref = new Date(last || d.created_at).getTime();
     return Date.now() - ref >= noLogFilter * 86400000;
   };
+  const getDealIssue = (d: Deal) => (CLOSED_STAGES.has(d.stage) ? null : detectNoteIssue(latestDealNotes[d.id]));
+  const issueCount = baseListDeals.filter((d) => getDealIssue(d) !== null).length;
   const noLogCount = noLogFilter && lastManualNoteAt ? baseListDeals.filter(isNoLogDeal).length : null;
-  const listDeals = noLogFilter ? baseListDeals.filter(isNoLogDeal) : baseListDeals;
+  const listDeals = (noLogFilter ? baseListDeals.filter(isNoLogDeal) : baseListDeals).filter((d) => !issueOnly || getDealIssue(d) !== null);
   /* الضغط على خيار من التفصيل (مرحلة / موظف) يحصر الجدول تحت فيه.
      التفصيلان متقاطعان: أرقام المراحل حسب الموظف المحدد، وأرقام الموظفين حسب المرحلة المحددة */
   const breakdownRepName = (d: Deal) => d.assigned_rep_name || "بدون موظف";
@@ -1000,7 +1011,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / DEALS_PER_PAGE));
   const paginatedDeals = filteredDeals.slice((currentPage - 1) * DEALS_PER_PAGE, currentPage * DEALS_PER_PAGE);
 
-  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noLogFilter, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
+  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noLogFilter, issueOnly, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
 
   /* Deep-link from قائمة الاستهداف: ?deal=<id> reveals & flashes the row. */
   useEffect(() => {
@@ -2257,6 +2268,20 @@ export function SalesSection({ salesType }: SalesPageProps) {
               {noLogFilter === opt.key && noLogCount !== null && <span className="font-bold">({noLogCount})</span>}
             </button>
           ))}
+          {/* صفقات مفتوحة آخر ملاحظة فيها: الرقم مقفل / ما يرد / رقم خطأ */}
+          <button
+            onClick={() => setIssueOnly(!issueOnly)}
+            className={`flex items-center gap-1.5 text-[12px] px-3 py-1.5 rounded-lg border font-semibold transition-all whitespace-nowrap ${
+              issueOnly
+                ? "bg-amber/20 border-amber/50 text-amber ring-1 ring-amber/30"
+                : "bg-amber/[0.06] border-amber/20 text-amber/70 hover:border-amber/40 hover:text-amber"
+            }`}
+            title="صفقات لم تكتمل وآخر تعليق في السجل يشير لمشكلة: الرقم مقفل / لا يرد / رقم خطأ"
+          >
+            <PhoneOff className="w-3 h-3" />
+            فيها خلل
+            <span className="font-bold">({issueCount})</span>
+          </button>
           {/* صفقات فيها منشن اتصال لفريق الاتصال */}
           <button
             onClick={() => setCallMentionOnly(!callMentionOnly)}
@@ -2446,6 +2471,14 @@ export function SalesSection({ salesType }: SalesPageProps) {
                         <AlertTriangle className="w-3 h-3" />مكرر
                       </span>
                     )}
+                    {(() => {
+                      const issue = getDealIssue(deal);
+                      return issue ? (
+                        <span className="mr-1.5 inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded bg-amber/15 text-amber font-medium" title={latestDealNotes[deal.id]}>
+                          <PhoneOff className="w-3 h-3" />{issue}
+                        </span>
+                      ) : null;
+                    })()}
                     {isTarget && !isTargetDone && (
                       <span className="mr-1.5 inline-block text-[11px] px-1.5 py-0.5 rounded bg-cyan/10 text-cyan font-medium">هدف اليوم</span>
                     )}
@@ -2573,7 +2606,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   <TableCell>
                     <div className="flex items-center justify-center gap-1">
                       <div className="relative">
-                        <FollowUpLogButton entityType="deal" entityId={deal.id} entityName={deal.client_name} />
+                        <FollowUpLogButton entityType="deal" entityId={deal.id} entityName={deal.client_name} onNotesChanged={reloadLatestDealNotes} />
                         <WatchlistPinButton entityType="deal" entityId={deal.id} entityName={deal.client_name} section="/sales" />
                         {deal.stage !== "مكتملة" && deal.stage !== "مرفوض مع سبب" && (() => {
                           const daysSince = Math.floor((Date.now() - new Date(deal.updated_at).getTime()) / 86400000);
@@ -4125,7 +4158,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                   <div className="flex items-center gap-3 shrink-0 text-right">
                     <span className="text-sm font-bold text-amber">{formatMoney(d.deal_value)}</span>
                     <span className="text-[11px] text-muted-foreground">{formatDate(d.deal_date || d.created_at)}</span>
-                    <FollowUpLogButton entityType="deal" entityId={d.id} entityName={d.client_name} />
+                    <FollowUpLogButton entityType="deal" entityId={d.id} entityName={d.client_name} onNotesChanged={reloadLatestDealNotes} />
                   </div>
                 </div>
               ))

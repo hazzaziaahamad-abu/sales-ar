@@ -1842,18 +1842,21 @@ export async function fetchDealIdsWithCallMentions(): Promise<Set<string>> {
   return ids;
 }
 
-/** Latest follow-up note text per renewal (paged, newest first). */
-export async function fetchLatestRenewalNotes(): Promise<Record<string, string>> {
+/** Latest manually-written follow-up note text per entity (auto notes ignored). */
+export async function fetchLatestManualNotes(entityType: "deal" | "renewal"): Promise<Record<string, string>> {
   const supabase = createClient();
   const orgId = getOrgId();
   const map: Record<string, string> = {};
   const PAGE = 1000;
-  for (let from = 0; from < 20000; from += PAGE) {
+  for (let from = 0; from < 30000; from += PAGE) {
     const { data, error } = await supabase
       .from("follow_up_notes")
       .select("entity_id, note, created_at")
       .eq("org_id", orgId)
-      .eq("entity_type", "renewal")
+      .eq("entity_type", entityType)
+      .not("note", "like", "📝 تحديث تلقائي%")
+      .not("note", "like", "🔄 تم إنشاء تجديد تلقائي%")
+      .not("note", "like", "ℹ️ تجديد تلقائي%")
       .order("created_at", { ascending: false })
       .range(from, from + PAGE - 1);
     if (error) throw error;
@@ -1865,6 +1868,8 @@ export async function fetchLatestRenewalNotes(): Promise<Record<string, string>>
   }
   return map;
 }
+
+export const fetchLatestRenewalNotes = () => fetchLatestManualNotes("renewal");
 
 export async function fetchRecentFollowUpNotes(limit = 20): Promise<(FollowUpNote & { entity_name?: string })[]> {
   const supabase = createClient();

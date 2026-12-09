@@ -36,6 +36,7 @@ import {
 } from "@/lib/utils/constants";
 import { formatMoneyFull, formatDate, formatPhone, formatPercent, todayLocal, dateToTimestamp, saudiTimestamp, tableDateBounds } from "@/lib/utils/format";
 import { FollowUpLogButton } from "@/components/follow-up-log";
+import { detectNoteIssue } from "@/lib/utils/note-issues";
 import { WatchlistPinButton } from "@/components/watchlist-pin-button";
 import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart } from "@/components/ui/donut-chart";
@@ -206,32 +207,6 @@ function getPlanRecommendation(planName: string): { text: string; color: string;
     return { text: "✨ ذكّره بالمميزات غير المستخدمة", color: "text-amber", bg: "bg-amber-dim" };
   if (p.includes("متقدم") || p.includes("premium") || p.includes("pro") || p.includes("enterprise") || p.includes("business") || p.includes("احترافي"))
     return { text: "🎁 اعرض خصم ولاء للاحتفاظ به", color: "text-cc-green", bg: "bg-green-dim" };
-  return null;
-}
-
-/* ─── Problem detection from latest follow-up note (closed / no answer / wrong number) ─── */
-type RenewalIssue = "مقفل" | "لا يرد" | "رقم خطأ";
-const ISSUE_PATTERNS: { label: RenewalIssue; keys: string[] }[] = [
-  { label: "رقم خطأ", keys: ["رقمخطا", "رقمغلط", "الرقمخطا", "الرقمغلط", "رقمغيرصحيح", "الرقمغيرصحيح", "رقمخاطي", "خارجالخدمه", "الرقمغيرمستخدم", "رقمغيرمستخدم", "غيرموجود"] },
-  { label: "مقفل", keys: ["مقفل", "مقفول", "مغلق", "مسكر", "مطفي", "مطفا", "مغلوق", "غيرمتاح", "لايمكنالاتصال", "لايمكنالوصول"] },
-  { label: "لا يرد", keys: ["مايرد", "لايرد", "لميرد", "مارد", "ماردوا", "مايردون", "لايجيب", "مايجاوب", "لايجاوب", "مايرفع", "عدمالرد", "بدونرد", "لاتوجداستجابه", "مافيرد", "ماحدرد", "noanswer"] },
-];
-function normalizeArabic(t: string): string {
-  return t
-    .toLowerCase()
-    .replace(/[\u064B-\u0652\u0640]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي")
-    .replace(/ئ|ؤ/g, "ي")
-    .replace(/\s+/g, "");
-}
-function detectRenewalIssue(note?: string): RenewalIssue | null {
-  if (!note) return null;
-  const n = normalizeArabic(note);
-  for (const p of ISSUE_PATTERNS) {
-    if (p.keys.some((k) => n.includes(k))) return p.label;
-  }
   return null;
 }
 
@@ -498,7 +473,7 @@ export default function RenewalsPage() {
   useEffect(() => { reloadLatestNotes(); }, [renewals, reloadLatestNotes]);
 
   const isUnpaidActive = (r: Renewal) => r.status !== "مكتمل" && r.status !== "ملغي بسبب";
-  const getRenewalIssue = (r: Renewal) => (isUnpaidActive(r) ? detectRenewalIssue(latestNotes[r.id]) : null);
+  const getRenewalIssue = (r: Renewal) => (isUnpaidActive(r) ? detectNoteIssue(latestNotes[r.id]) : null);
   const applySilentAndSearch = (list: Renewal[]) => {
     const withIssue = issueFilter ? list.filter((r) => getRenewalIssue(r) !== null) : list;
     const silent = silentFilter
