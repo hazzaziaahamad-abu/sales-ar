@@ -132,6 +132,14 @@ export async function fetchActivityLogs(options?: {
   return (data ?? []) as ActivityLog[];
 }
 
+/** نوع مبيعات الصفقة (office/support) — لفتحها في صفحتها الصحيحة من «نشاط الفريق». null لو انحذفت. */
+export async function fetchDealSalesType(id: string): Promise<string | null> {
+  const supabase = createClient();
+  const { data } = await supabase.from("deals").select("sales_type").eq("id", id).maybeSingle();
+  if (!data) return null;
+  return (data.sales_type as string) || "office";
+}
+
 /** الصفقات المكتملة (المغلقة) في يوم محدد YYYY-MM-DD بتوقيت السعودية. */
 export async function fetchClosedDealsOn(day: string): Promise<Deal[]> {
   const supabase = createClient();

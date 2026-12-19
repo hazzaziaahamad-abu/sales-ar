@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState, useMemo } from "react";
-import { fetchRecentUpdates, fetchActivityLogs, fetchTrainingSessionLogs, fetchEmployees, type RecentUpdateItem } from "@/lib/supabase/db";
+import { fetchRecentUpdates, fetchActivityLogs, fetchDealSalesType, fetchTrainingSessionLogs, fetchEmployees, type RecentUpdateItem } from "@/lib/supabase/db";
 import type { ActivityLog, TrainingSessionLog, Employee } from "@/types";
 import { useAuth } from "@/lib/auth-context";
+import { useRouter } from "next/navigation";
+import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { saudiDateStr } from "@/lib/utils/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ColorBadge } from "@/components/ui/color-badge";
@@ -35,6 +37,7 @@ import {
   CheckCircle,
   PlayCircle,
   UserX,
+  ChevronLeft,
 } from "lucide-react";
 
 const SECTION_ICONS: Record<string, typeof TrendingUp> = {
@@ -83,6 +86,9 @@ const SECTION_COLORS: Record<string, string> = {
 };
 
 type FilterMode = "all" | "today" | "week";
+
+/** الأقسام اللي نقدر نفتح سجلها مباشرة (صفقة / تذكرة / تجديد). */
+const OPENABLE_SECTIONS = new Set(["sales", "support", "renewals"]);
 export type RecentUpdatesTab = "updates" | "log" | "academy";
 type TabMode = RecentUpdatesTab;
 const ALL_TABS: readonly TabMode[] = ["updates", "log", "academy"];
@@ -189,6 +195,18 @@ export function RecentUpdatesView({
   const [logSectionFilter, setLogSectionFilter] = useState<string>("all");
   const { activeOrgId: orgId } = useAuth();
   const { setControls } = useTopbarControls();
+  const router = useRouter();
+
+  /** يفتح الصفقة/التذكرة/التجديد في صفحتها مع نافذة التعديل. */
+  const openEntity = useCallback(async (section: string, id?: string) => {
+    if (!id || !OPENABLE_SECTIONS.has(section)) return;
+    if (section === "support") return router.push(`/support?ticket=${id}`);
+    if (section === "renewals") return router.push(`/renewals?renewal=${id}`);
+    const salesType = await fetchDealSalesType(id).catch(() => "office");
+    if (!salesType) return; // الصفقة انحذفت
+    const path = salesType === "support" && !isSupportSalesMerged(orgId) ? "/support-sales" : "/sales";
+    router.push(`${path}?deal=${id}&edit=1`);
+  }, [router, orgId]);
 
   const loadData = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -600,10 +618,13 @@ export function RecentUpdatesView({
               <div className="space-y-2">
                 {group.items.map((item, idx) => {
                   const Icon = SECTION_ICONS[item.section] || CalendarDays;
+                  const openable = OPENABLE_SECTIONS.has(item.section);
                   return (
                     <div
                       key={item.id + item.timestamp}
-                      className="glass-surface rounded-[14px] px-4 py-3 flex items-center gap-3.5 animate-in fade-in-0 slide-in-from-bottom-1 duration-300"
+                      onClick={openable ? () => void openEntity(item.section, item.id) : undefined}
+                      title={openable ? "اضغط لفتح السجل" : undefined}
+                      className={`glass-surface rounded-[14px] px-4 py-3 flex items-center gap-3.5 animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ${openable ? "cursor-pointer hover:bg-white/[0.05] hover:ring-1 hover:ring-cyan/20 transition-colors" : ""}`}
                       style={{ animationDelay: `${idx * 40}ms` }}
                     >
                       <div
@@ -669,6 +690,7 @@ export function RecentUpdatesView({
                         <span className="text-[13px] text-muted-foreground whitespace-nowrap">
                           {formatTime(item.timestamp)}
                         </span>
+                        {openable && <ChevronLeft className="w-4 h-4 text-cyan/60" />}
                       </div>
                     </div>
                   );
@@ -764,6 +786,7 @@ export function RecentUpdatesView({
                     const ActionIcon = config.icon;
                     const SectionIcon = SECTION_ICONS[log.section] || CalendarDays;
                     const sColor = SECTION_COLORS[log.section] || "cyan";
+                    const openable = log.action !== "delete" && !!log.entity_id && OPENABLE_SECTIONS.has(log.section);
 
                     return (
                       <div
@@ -774,7 +797,11 @@ export function RecentUpdatesView({
                         {/* Timeline dot */}
                         <div className={`absolute right-0 top-4 w-[15px] h-[15px] rounded-full border-2 border-card ${config.dot} z-10`} />
 
-                        <div className="flex-1 glass-surface rounded-[14px] px-4 py-3">
+                        <div
+                          onClick={openable ? () => void openEntity(log.section, log.entity_id) : undefined}
+                          title={openable ? "اضغط لفتح السجل" : undefined}
+                          className={`flex-1 glass-surface rounded-[14px] px-4 py-3 ${openable ? "cursor-pointer hover:bg-white/[0.05] hover:ring-1 hover:ring-cyan/20 transition-colors" : ""}`}
+                        >
                           <div className="flex items-center gap-3">
                             <div className={`w-8 h-8 rounded-lg flex items-center justify-center ring-1 shrink-0 ${COLOR_BG[sColor] || COLOR_BG.cyan}`}>
                               <SectionIcon className="w-4 h-4" />
@@ -814,6 +841,7 @@ export function RecentUpdatesView({
                             <span className="text-[13px] text-muted-foreground whitespace-nowrap shrink-0">
                               {formatTime(log.created_at)}
                             </span>
+                            {openable && <ChevronLeft className="w-4 h-4 text-cyan/60 shrink-0" />}
                           </div>
                         </div>
                       </div>
