@@ -197,7 +197,7 @@ export function RecentUpdatesView({
   const { setControls } = useTopbarControls();
   const router = useRouter();
 
-  /** يفتح الصفقة/التذكرة/التجديد في صفحتها مع نافذة التعديل. */
+  /** يفتح سجل العميل للصفقة/التذكرة/التجديد في صفحتها. */
   const openEntity = useCallback(async (section: string, id?: string) => {
     if (!id || !OPENABLE_SECTIONS.has(section)) return;
     if (section === "support") return router.push(`/support?ticket=${id}`);
@@ -205,7 +205,7 @@ export function RecentUpdatesView({
     const salesType = await fetchDealSalesType(id).catch(() => "office");
     if (!salesType) return; // الصفقة انحذفت
     const path = salesType === "support" && !isSupportSalesMerged(orgId) ? "/support-sales" : "/sales";
-    router.push(`${path}?deal=${id}&edit=1`);
+    router.push(`${path}?deal=${id}&view=profile`);
   }, [router, orgId]);
 
   const loadData = useCallback(

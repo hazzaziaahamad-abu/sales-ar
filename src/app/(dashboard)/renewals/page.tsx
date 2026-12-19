@@ -270,7 +270,7 @@ export default function RenewalsPage() {
     }
   }, [searchParams]);
 
-  // فتح تجديد مباشرة من «نشاط الفريق»: ?renewal=<id>
+  // فتح سجل عميل التجديد من «نشاط الفريق»: ?renewal=<id>
   const handledRenewalParam = useRef<string | null>(null);
   useEffect(() => {
     const id = searchParams.get("renewal");
@@ -278,8 +278,9 @@ export default function RenewalsPage() {
     const r = renewals.find((x) => x.id === id);
     if (!r) return;
     handledRenewalParam.current = id;
-    openEditModal(r);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setProfileQuery(r.customer_phone || r.customer_name);
+    setProfileNoteId(undefined);
+    setProfileOpen(true);
   }, [searchParams, renewals]);
 
   /* Achievement summary period */

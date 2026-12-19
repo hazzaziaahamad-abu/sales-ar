@@ -300,7 +300,7 @@ export default function SupportPage() {
     }
   }, [searchParams]);
 
-  // فتح تذكرة مباشرة من «نشاط الفريق»: ?ticket=<id>
+  // فتح سجل عميل التذكرة من «نشاط الفريق»: ?ticket=<id>
   const handledTicketParam = useRef<string | null>(null);
   useEffect(() => {
     const id = searchParams.get("ticket");
@@ -308,8 +308,9 @@ export default function SupportPage() {
     const t = tickets.find((x) => x.id === id);
     if (!t) return;
     handledTicketParam.current = id;
-    openEditDialog(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setProfileQuery(t.client_phone || t.client_name);
+    setProfileNoteId(undefined);
+    setProfileOpen(true);
   }, [searchParams, tickets]);
 
   const handleShareTable = useCallback(async () => {
