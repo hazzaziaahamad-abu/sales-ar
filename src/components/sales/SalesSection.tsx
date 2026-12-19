@@ -1036,6 +1036,11 @@ export function SalesSection({ salesType }: SalesPageProps) {
     const clearTimer = setTimeout(() => setHighlightDealId(null), 4000);
     // ?edit=1 (من «هام جداً للمتابعة اليومية»): نفتح نافذة تعديل الصفقة مباشرة عشان يحدّث الحالة
     if (searchParams.get("edit") === "1") openEditModal(target);
+    // ?view=profile (من «نشاط الفريق»): نفتح سجل العميل بدل نافذة التعديل
+    else if (searchParams.get("view") === "profile") {
+      setProfileQuery(target.client_phone || target.client_name);
+      setProfileOpen(true);
+    }
     return () => { clearTimeout(scrollTimer); clearTimeout(clearTimer); };
   }, [searchParams, deals]);
 
