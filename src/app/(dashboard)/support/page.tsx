@@ -300,6 +300,18 @@ export default function SupportPage() {
     }
   }, [searchParams]);
 
+  // فتح تذكرة مباشرة من «نشاط الفريق»: ?ticket=<id>
+  const handledTicketParam = useRef<string | null>(null);
+  useEffect(() => {
+    const id = searchParams.get("ticket");
+    if (!id || handledTicketParam.current === id || tickets.length === 0) return;
+    const t = tickets.find((x) => x.id === id);
+    if (!t) return;
+    handledTicketParam.current = id;
+    openEditDialog(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, tickets]);
+
   const handleShareTable = useCallback(async () => {
     if (!tableRef.current || isTableExporting) return;
     setIsTableExporting(true);

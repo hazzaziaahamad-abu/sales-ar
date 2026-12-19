@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { MyDayLink } from "@/components/my-day/my-day-link";
 import type { Renewal, Employee } from "@/types";
@@ -269,6 +269,18 @@ export default function RenewalsPage() {
       setProfileOpen(true);
     }
   }, [searchParams]);
+
+  // فتح تجديد مباشرة من «نشاط الفريق»: ?renewal=<id>
+  const handledRenewalParam = useRef<string | null>(null);
+  useEffect(() => {
+    const id = searchParams.get("renewal");
+    if (!id || handledRenewalParam.current === id || renewals.length === 0) return;
+    const r = renewals.find((x) => x.id === id);
+    if (!r) return;
+    handledRenewalParam.current = id;
+    openEditModal(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, renewals]);
 
   /* Achievement summary period */
   type SummaryPeriod = "today" | "week" | "month" | "quarter" | "custom";
