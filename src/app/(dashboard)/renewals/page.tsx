@@ -1479,8 +1479,8 @@ export default function RenewalsPage() {
           const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
           return (
             <div className="px-4 pb-2">
-              <div className="flex items-center gap-4 rounded-xl bg-white/[0.03] border border-border/50 px-4 py-2.5">
-                <div className="flex-1 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 rounded-xl bg-white/[0.03] border border-border/50 px-4 py-2.5">
+                <div className="sm:flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-foreground">
@@ -1501,7 +1501,7 @@ export default function RenewalsPage() {
                     />
                   </div>
                 </div>
-                <div className="flex items-center gap-3 text-[12px] shrink-0">
+                <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[12px] sm:shrink-0">
                   <span className="text-cc-green font-semibold">{completed} مكتمل</span>
                   <span className="text-muted-foreground">|</span>
                   <span className="text-amber font-semibold">{pending} معلّق</span>
