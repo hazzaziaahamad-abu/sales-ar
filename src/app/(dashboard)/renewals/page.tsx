@@ -150,6 +150,14 @@ function getDaysRemaining(renewalDate: string): number {
   return Math.ceil((renewal.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+/** عدد الأيام بصيغة عربية سليمة: يوم / يومين / 5 أيام / 15 يوم */
+function daysCountLabel(count: number): string {
+  if (count === 1) return "يوم";
+  if (count === 2) return "يومين";
+  const rem = count % 100;
+  return `${count} ${rem >= 3 && rem <= 10 ? "أيام" : "يوم"}`;
+}
+
 function getDaysRemainingStyle(days: number) {
   if (days < 0) return { color: "text-cc-red", label: `متأخر ${Math.abs(days)} يوم` };
   if (days === 0) return { color: "text-cc-red", label: "اليوم!" };
@@ -1673,10 +1681,18 @@ export default function RenewalsPage() {
                           {(() => {
                             const issue = getRenewalIssue(renewal);
                             return issue ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber/15 text-amber font-medium" title={latestNotes[renewal.id]}>
-                                <PhoneOff className="w-3 h-3" />
-                                {issue}
-                              </span>
+                              <>
+                                <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber/15 text-amber font-medium" title={latestNotes[renewal.id]}>
+                                  <PhoneOff className="w-3 h-3" />
+                                  {issue}
+                                </span>
+                                <span
+                                  className={`text-[11px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${days < 0 ? "bg-cc-red/15 text-cc-red" : "bg-cc-green/15 text-cc-green"}`}
+                                  title={`تاريخ التجديد: ${formatDate(renewal.renewal_date)}`}
+                                >
+                                  {days < 0 ? `منتهي من ${daysCountLabel(-days)}` : days === 0 ? "ينتهي اليوم" : `باقي ${daysCountLabel(days)}`}
+                                </span>
+                              </>
                             ) : null;
                           })()}
                         </div>
