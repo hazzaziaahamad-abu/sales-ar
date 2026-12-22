@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, type Part } from "@google/generative-ai";
+import { GoogleGenerativeAI, GoogleGenerativeAIFetchError, type Part } from "@google/generative-ai";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
@@ -22,6 +22,47 @@ export async function generateJSON<T>(prompt: string): Promise<T> {
   const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   const jsonStr = jsonMatch ? jsonMatch[1].trim() : text.trim();
   return JSON.parse(jsonStr) as T;
+}
+
+// ─── توليد JSON مع إعادة محاولة وبديل للموديل ───────────────────────────────
+
+const FALLBACK_MODEL = "gemini-3.6-flash";
+const ATTEMPT_TIMEOUT_MS = 18_000;
+
+/** مثل generateJSON لكن: يطلب JSON صريح، يعيد المحاولة مع الأخطاء المؤقتة، وينتقل للموديل البديل لو الأساسي غير موجود (404). */
+export async function generateJSONReliable<T>(prompt: string): Promise<T> {
+  let modelName = process.env.GEMINI_MODEL || "gemini-3-flash-preview";
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const model = genAI.getGenerativeModel(
+        { model: modelName, generationConfig: { responseMimeType: "application/json" } },
+        { timeout: ATTEMPT_TIMEOUT_MS }
+      );
+      const result = await model.generateContent(prompt);
+      return JSON.parse(result.response.text()) as T;
+    } catch (error) {
+      const status = error instanceof GoogleGenerativeAIFetchError ? error.status : undefined;
+      const modelMissing = status === 404 && modelName !== FALLBACK_MODEL;
+      const transient = status === undefined || status >= 500;
+      if (attempt >= 3 || !(modelMissing || transient)) throw error;
+      console.warn(`gemini attempt ${attempt} failed (${modelName}, status ${status ?? "none"})`);
+      if (modelMissing) modelName = FALLBACK_MODEL;
+      else await new Promise((r) => setTimeout(r, attempt * 700));
+    }
+  }
+}
+
+/** سبب الفشل برسالة مفهومة للموظف، بدون تفاصيل حساسة. */
+export function describeGeminiError(error: unknown): string {
+  if (!process.env.GEMINI_API_KEY) return "مفتاح الذكاء الاصطناعي غير مضاف في إعدادات السيرفر";
+  if (error instanceof SyntaxError) return "رد الذكاء الاصطناعي غير مكتمل، حاول مرة ثانية";
+  const status = error instanceof GoogleGenerativeAIFetchError ? error.status : undefined;
+  const message = error instanceof Error ? error.message : "";
+  if (status === 401 || status === 403 || /API[ _]key/i.test(message)) return "مفتاح الذكاء الاصطناعي مرفوض أو موقوف";
+  if (status === 429) return "انتهى رصيد الذكاء الاصطناعي أو حد الاستخدام";
+  if (status === 404) return "موديل الذكاء الاصطناعي غير متاح";
+  if (status !== undefined && status >= 500) return "خدمة الذكاء الاصطناعي مشغولة، حاول بعد قليل";
+  return status ? `رمز الخطأ ${status}` : "تعذّر الحصول على رد من الذكاء الاصطناعي";
 }
 
 // يقرأ نصاً + صوراً (مثل سكرين شوت محادثة) ويرجّع JSON

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateJSON } from "@/lib/ai/gemini";
+import { describeGeminiError, generateJSONReliable } from "@/lib/ai/gemini";
 import { CLIENT_INSIGHTS_PROMPT } from "@/lib/ai/prompts";
+
+export const maxDuration = 60;
 
 export type ClientInsights = {
   summary: string;
@@ -21,7 +23,7 @@ export async function POST(req: NextRequest) {
       .replace("{today}", new Date().toISOString().slice(0, 10))
       .replace("{client}", JSON.stringify(client, null, 2).slice(0, 12000));
 
-    const result = await generateJSON<ClientInsights>(prompt);
+    const result = await generateJSONReliable<ClientInsights>(prompt);
     return NextResponse.json({
       summary: result.summary || "",
       temperature: result.temperature || "",
@@ -31,6 +33,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error("client-insights error:", error);
-    return NextResponse.json({ error: "فشل توليد التوصيات" }, { status: 500 });
+    return NextResponse.json({ error: `فشل توليد التوصيات: ${describeGeminiError(error)}` }, { status: 500 });
   }
 }
