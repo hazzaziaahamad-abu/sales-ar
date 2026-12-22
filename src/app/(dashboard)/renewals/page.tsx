@@ -150,6 +150,14 @@ function getDaysRemaining(renewalDate: string): number {
   return Math.ceil((renewal.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+/** عدد الأيام بصيغة عربية سليمة: يوم / يومين / 5 أيام / 15 يوم */
+function daysCountLabel(count: number): string {
+  if (count === 1) return "يوم";
+  if (count === 2) return "يومين";
+  const rem = count % 100;
+  return `${count} ${rem >= 3 && rem <= 10 ? "أيام" : "يوم"}`;
+}
+
 function getDaysRemainingStyle(days: number) {
   if (days < 0) return { color: "text-cc-red", label: `متأخر ${Math.abs(days)} يوم` };
   if (days === 0) return { color: "text-cc-red", label: "اليوم!" };
@@ -420,7 +428,7 @@ export default function RenewalsPage() {
     }
   }
 
-  /* inline month/year filter — defaults to current month & year */
+  /* inline month/year filter — defaults to current month & year (-1 = all) */
   const [monthFilter, setMonthFilter] = useState<number>(new Date().getMonth());
   const [yearFilter, setYearFilter] = useState<number>(new Date().getFullYear());
 
@@ -438,7 +446,9 @@ export default function RenewalsPage() {
   }, [renewals]);
 
   /* year + month filter */
-  const yearFilteredRenewals = typedRenewals.filter((r) => new Date(r.renewal_date).getFullYear() === yearFilter);
+  const yearFilteredRenewals = yearFilter === -1
+    ? typedRenewals
+    : typedRenewals.filter((r) => new Date(r.renewal_date).getFullYear() === yearFilter);
   const monthFilteredRenewals = monthFilter === -1
     ? yearFilteredRenewals
     : yearFilteredRenewals.filter((r) => {
@@ -459,6 +469,29 @@ export default function RenewalsPage() {
   const [tableDateFilter, setTableDateFilter] = useState<string | null>("الشهر");
   const [tableCustomFrom, setTableCustomFrom] = useState("");
   const [tableCustomTo, setTableCustomTo] = useState("");
+  /* The month/year row and the period row act as one filter: picking a period moves
+     the month/year to match it, and picking a month/year clears the period. */
+  const applyPeriod = (filter: string | null, from = tableCustomFrom, to = tableCustomTo) => {
+    setTableDateFilter(filter);
+    setTableCustomFrom(from);
+    setTableCustomTo(to);
+    const bounds = tableDateBounds(filter || "", from, to);
+    if (!bounds || bounds[0] > bounds[1]) return;
+    const [fromYear, fromMonth] = bounds[0].split("-").map(Number);
+    const [toYear, toMonth] = bounds[1].split("-").map(Number);
+    const sameYear = fromYear === toYear;
+    setYearFilter(sameYear ? fromYear : -1);
+    setMonthFilter(sameYear && fromMonth === toMonth ? fromMonth - 1 : -1);
+  };
+  const pickMonth = (month: number) => {
+    setMonthFilter(month);
+    if (yearFilter === -1) setYearFilter(new Date().getFullYear());
+    setTableDateFilter(null);
+  };
+  const pickYear = (year: number) => {
+    setYearFilter(year);
+    setTableDateFilter(null);
+  };
   const [silentFilter, setSilentFilter] = useState(false);
   const [issueFilter, setIssueFilter] = useState(false);
   const PENDING_STATUSES = new Set(["مجدول", "مجدول تجديد", "جاري المتابعة", "انتظار الدفع"]);
@@ -927,7 +960,7 @@ export default function RenewalsPage() {
   const totalPages = Math.max(1, Math.ceil(prioritySorted.length / PAGE_SIZE));
   const paginatedRenewals = prioritySorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  useEffect(() => { setCurrentPage(1); }, [statusFilter, clientSearch, globalSearch, salesTypeTab, summaryFilter, monthFilter, tableDateFilter, tableCustomFrom, tableCustomTo, focusFilter, silentFilter, issueFilter]);
+  useEffect(() => { setCurrentPage(1); }, [statusFilter, clientSearch, globalSearch, salesTypeTab, summaryFilter, monthFilter, yearFilter, tableDateFilter, tableCustomFrom, tableCustomTo, focusFilter, silentFilter, issueFilter]);
 
   /* ─── Excel template download ─── */
   const [uploadStatus, setUploadStatus] = useState<"idle" | "importing" | "done" | "error">("idle");
@@ -1407,7 +1440,7 @@ export default function RenewalsPage() {
             {availableYears.map((y) => (
               <button
                 key={y}
-                onClick={() => setYearFilter(y)}
+                onClick={() => pickYear(y)}
                 className={`px-3 py-1 rounded-lg text-[12px] font-semibold transition-colors border ${
                   yearFilter === y
                     ? "bg-amber/15 text-amber border-amber/30"
@@ -1422,7 +1455,7 @@ export default function RenewalsPage() {
         {!globalSearchActive && <div className={`px-4 ${availableYears.length > 1 ? "pt-1" : "pt-4"} pb-2 flex items-center gap-1.5 flex-wrap`}>
           <Calendar className="w-4 h-4 text-muted-foreground shrink-0" />
           <button
-            onClick={() => setMonthFilter(-1)}
+            onClick={() => pickMonth(-1)}
             className={`px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-colors border ${
               monthFilter === -1
                 ? "bg-cyan/15 text-cyan border-cyan/30"
@@ -1434,7 +1467,7 @@ export default function RenewalsPage() {
           {MONTHS_AR.map((m, i) => (
             <button
               key={i}
-              onClick={() => setMonthFilter(i)}
+              onClick={() => pickMonth(i)}
               className={`px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-colors border ${
                 monthFilter === i
                   ? "bg-cyan/15 text-cyan border-cyan/30"
@@ -1454,8 +1487,8 @@ export default function RenewalsPage() {
           const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
           return (
             <div className="px-4 pb-2">
-              <div className="flex items-center gap-4 rounded-xl bg-white/[0.03] border border-border/50 px-4 py-2.5">
-                <div className="flex-1 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 rounded-xl bg-white/[0.03] border border-border/50 px-4 py-2.5">
+                <div className="sm:flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-foreground">
@@ -1476,7 +1509,7 @@ export default function RenewalsPage() {
                     />
                   </div>
                 </div>
-                <div className="flex items-center gap-3 text-[12px] shrink-0">
+                <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[12px] sm:shrink-0">
                   <span className="text-cc-green font-semibold">{completed} مكتمل</span>
                   <span className="text-muted-foreground">|</span>
                   <span className="text-amber font-semibold">{pending} معلّق</span>
@@ -1495,7 +1528,7 @@ export default function RenewalsPage() {
           {(["الجميع", "اليوم", "أمس", "الأسبوع", "الشهر", "الشهر الماضي", "مخصص"] as const).map((f) => (
             <button
               key={f}
-              onClick={() => setTableDateFilter(f === "الجميع" || tableDateFilter === f ? null : f)}
+              onClick={() => applyPeriod(f === "الجميع" || tableDateFilter === f ? null : f)}
               className={`px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-colors border ${
                 (f === "الجميع" ? !tableDateFilter : tableDateFilter === f)
                   ? "bg-cyan/15 text-cyan border-cyan/30"
@@ -1507,10 +1540,10 @@ export default function RenewalsPage() {
           ))}
           {tableDateFilter === "مخصص" && (
             <div className="flex items-center gap-1.5">
-              <input type="date" value={tableCustomFrom} onChange={e => setTableCustomFrom(e.target.value)}
+              <input type="date" value={tableCustomFrom} onChange={e => applyPeriod("مخصص", e.target.value, tableCustomTo)}
                 className="text-[12px] bg-card border border-border rounded-lg px-2 py-1 text-foreground" />
               <span className="text-xs text-muted-foreground">—</span>
-              <input type="date" value={tableCustomTo} onChange={e => setTableCustomTo(e.target.value)}
+              <input type="date" value={tableCustomTo} onChange={e => applyPeriod("مخصص", tableCustomFrom, e.target.value)}
                 className="text-[12px] bg-card border border-border rounded-lg px-2 py-1 text-foreground" />
             </div>
           )}
@@ -1648,10 +1681,18 @@ export default function RenewalsPage() {
                           {(() => {
                             const issue = getRenewalIssue(renewal);
                             return issue ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber/15 text-amber font-medium" title={latestNotes[renewal.id]}>
-                                <PhoneOff className="w-3 h-3" />
-                                {issue}
-                              </span>
+                              <>
+                                <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-amber/15 text-amber font-medium" title={latestNotes[renewal.id]}>
+                                  <PhoneOff className="w-3 h-3" />
+                                  {issue}
+                                </span>
+                                <span
+                                  className={`text-[11px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${days < 0 ? "bg-cc-red/15 text-cc-red" : "bg-cc-green/15 text-cc-green"}`}
+                                  title={`تاريخ التجديد: ${formatDate(renewal.renewal_date)}`}
+                                >
+                                  {days < 0 ? `منتهي من ${daysCountLabel(-days)}` : days === 0 ? "ينتهي اليوم" : `باقي ${daysCountLabel(days)}`}
+                                </span>
+                              </>
                             ) : null;
                           })()}
                         </div>
