@@ -1,6 +1,7 @@
 import { createClient } from "./client";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { todayLocal, saudiDateStr } from "@/lib/utils/format";
+import { phoneSearchCore, phoneLikePattern, phoneMatchesCore } from "@/lib/phone-search";
 import { buildSubscriberCandidates, diffAgainstExisting, type SubscriberCandidate } from "@/lib/targeting-subscribers";
 import type { Deal, Ticket, Employee, Project, Partnership, KPISnapshot, Review, Renewal, Referral, MonthlyExpense, MonthlyBudget, StartupCost, Marketer, SalesActivity, SalesTarget, RepWeeklyScore, PipPlan, SalesGuideSetting, SalesMessage, SalesMessageRating, FollowUpNote, MentionNotification, PendingDeal, TargetClient, TargetClientLog, GiftOffer, EmployeeTask, Package, AcademyContent, LearningStage, LearningLesson, LearningQuiz, ActivityLog, TrainingKnowledge, ProductFeature, TrainingSessionLog, MarketingPlan, PlanAxis, PlanIdea, DealKpiStage } from "@/types";
 
@@ -298,21 +299,29 @@ export async function fetchClientProfile(query: string): Promise<ClientProfileDa
   // بحث بدون أي حرف أو رقم كان يطابق كل السجلات — نرجّع نتيجة فاضية بدل بيانات الشركة كاملة
   if (!/[\p{L}\p{N}]/u.test(q)) return { deals: [], renewals: [], tickets: [], notes: [] };
 
+  const phoneCore = phoneSearchCore(q);
+  const matchFilter = (nameCol: string, phoneCol: string) =>
+    `${nameCol}.ilike.%${q}%,${phoneCol}.ilike.%${q}%` +
+    (phoneCore ? `,${phoneCol}.ilike.${phoneLikePattern(phoneCore)}` : "");
+  // نمط الجوال أوسع من المطلوب، فنستبعد أي سجل رقمه مختلف فعلاً
+  const isMatch = (name?: string | null, phone?: string | null) =>
+    !phoneCore || phoneMatchesCore(phone, phoneCore) || (name || "").includes(q) || (phone || "").includes(q);
+
   const [dealsRes, renewalsRes, ticketsRes] = await Promise.all([
     supabase.from("deals").select("*").eq("org_id", orgId)
-      .or(`client_name.ilike.%${q}%,client_phone.ilike.%${q}%`)
+      .or(matchFilter("client_name", "client_phone"))
       .order("created_at", { ascending: false }),
     supabase.from("renewals").select("*").eq("org_id", orgId)
-      .or(`customer_name.ilike.%${q}%,customer_phone.ilike.%${q}%`)
+      .or(matchFilter("customer_name", "customer_phone"))
       .order("created_at", { ascending: false }),
     supabase.from("tickets").select("*").eq("org_id", orgId)
-      .or(`client_name.ilike.%${q}%,client_phone.ilike.%${q}%`)
+      .or(matchFilter("client_name", "client_phone"))
       .order("created_at", { ascending: false }),
   ]);
 
-  const deals = (dealsRes.data ?? []) as Deal[];
-  const renewals = (renewalsRes.data ?? []) as Renewal[];
-  const tickets = (ticketsRes.data ?? []) as Ticket[];
+  const deals = ((dealsRes.data ?? []) as Deal[]).filter((d) => isMatch(d.client_name, d.client_phone));
+  const renewals = ((renewalsRes.data ?? []) as Renewal[]).filter((r) => isMatch(r.customer_name, r.customer_phone));
+  const tickets = ((ticketsRes.data ?? []) as Ticket[]).filter((t) => isMatch(t.client_name, t.client_phone));
 
   const entityIds: { type: "deal" | "renewal" | "ticket"; id: string }[] = [
     ...deals.map(d => ({ type: "deal" as const, id: d.id })),

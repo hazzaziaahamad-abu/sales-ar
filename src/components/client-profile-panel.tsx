@@ -7,7 +7,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { fetchClientProfile, fetchClientBio, upsertClientBio, upsertClientMenuUrl, upsertClientPhoneVerified, upsertClientSecondaryPhone, upsertClientPhoneData, fetchDealKpiStages, upsertDealKpiStage, createDealKpiStages, fetchEmployees, fetchUserProfiles, KPI_STAGES, updateDeal, createFollowUpNote, createMentionNotification, createReminder, type ClientProfileData } from "@/lib/supabase/db";
+import { fetchClientProfile, sanitizeClientSearch, fetchClientBio, upsertClientBio, upsertClientMenuUrl, upsertClientPhoneVerified, upsertClientSecondaryPhone, upsertClientPhoneData, fetchDealKpiStages, upsertDealKpiStage, createDealKpiStages, fetchEmployees, fetchUserProfiles, KPI_STAGES, updateDeal, createFollowUpNote, createMentionNotification, createReminder, type ClientProfileData } from "@/lib/supabase/db";
 import { getTopContributor } from "@/components/sales/SalesKPIDashboard";
 import { FollowUpLogButton } from "@/components/follow-up-log";
 import { DealCloserCoach } from "@/components/DealCloserCoach";
@@ -810,8 +810,22 @@ export function ClientProfilePanel({ open, onClose, initialQuery, highlightNoteI
     try {
       const result = await fetchClientProfile(q.trim());
       setData(result);
-      const phone = result.deals[0]?.client_phone || result.renewals[0]?.customer_phone || result.tickets[0]?.client_phone || "";
-      const name = result.deals[0]?.client_name || result.renewals[0]?.customer_name || result.tickets[0]?.client_name || "";
+      // النبذة محفوظة بمفتاح = الجوال كما هو مكتوب في السجل، فنقدّم السجل المطابق للنص
+      // حرفيًا حتى لا تختفي نبذة محفوظة لأن سجلًا آخر كتب نفس الرقم بصيغة ثانية.
+      const text = sanitizeClientSearch(q).toLowerCase();
+      const pick = <T,>(rows: T[], phoneOf: (r: T) => string | undefined, nameOf: (r: T) => string | undefined) =>
+        rows
+          .map((r) => ({ phone: phoneOf(r) || "", name: nameOf(r) || "" }))
+          .map((r) => ({ ...r, exact: r.phone.toLowerCase().includes(text) || r.name.toLowerCase().includes(text) }))
+          .sort((a, b) => Number(b.exact) - Number(a.exact))[0];
+      const firsts = [
+        pick(result.deals, (d) => d.client_phone, (d) => d.client_name),
+        pick(result.renewals, (r) => r.customer_phone, (r) => r.customer_name),
+        pick(result.tickets, (t) => t.client_phone, (t) => t.client_name),
+      ].filter((r) => r !== undefined);
+      const candidates = firsts.some((r) => r.exact) ? firsts.filter((r) => r.exact) : firsts;
+      const phone = candidates.find((r) => r.phone)?.phone || "";
+      const name = candidates.find((r) => r.name)?.name || "";
       const key = phone || name;
       if (key) loadBio(key);
     } catch {
