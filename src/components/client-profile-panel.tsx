@@ -41,6 +41,15 @@ const TICKET_COLORS: Record<string, string> = {
   "قيد المعالجة": "bg-amber-500/15 text-amber-400 border-amber-500/20",
 };
 
+/** تاريخ ووقت إضافة المتابعة بتوقيت السعودية */
+function formatNoteDateTime(iso: string) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const date = d.toLocaleDateString("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", year: "numeric", month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString("ar-SA", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit" });
+  return `${date} · ${time}`;
+}
+
 function formatDate(d: string) {
   if (!d) return "—";
   return new Date(d).toLocaleDateString("ar-SA-u-ca-gregory", { year: "numeric", month: "short", day: "numeric" });
@@ -1530,8 +1539,8 @@ export function ClientProfilePanel({ open, onClose, initialQuery, highlightNoteI
                         >
                           <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${isHighlighted ? "bg-amber-400" : "bg-primary/50"}`} />
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-muted-foreground">
-                              <span>{formatDate(n.created_at)}</span>
+                            <div className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+                              <span>{formatNoteDateTime(n.created_at)}</span>
                               <span className={`font-medium ${isHighlighted ? "text-amber-400" : "text-foreground/80"}`}>{n.author_name}</span>
                               {isHighlighted && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-bold">المنشن</span>}
                             </div>
