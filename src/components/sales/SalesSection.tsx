@@ -165,6 +165,24 @@ const STAGE_BOX_COLORS = {
 
 type StageBox = { key: string; icon: string; label: string; color: keyof typeof STAGE_BOX_COLORS; sublabel: string };
 
+/** «منذ …» بالأيام التقويمية من تاريخ تسجيل الصفقة */
+function sinceLabel(date: string): string {
+  const d = new Date(date.length === 10 ? `${date}T00:00:00` : date);
+  if (isNaN(d.getTime())) return "";
+  const today = new Date();
+  const days = Math.round((new Date(today).setHours(0, 0, 0, 0) - d.setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days <= 0) return "منذ اليوم";
+  if (days === 1) return "منذ أمس";
+  if (days === 2) return "منذ يومين";
+  return `منذ ${days} ${days % 100 >= 3 && days % 100 <= 10 ? "أيام" : "يوم"}`;
+}
+
+/** وسم التكرار: وين الصفقة الثانية ومن متى مسجلة — «مكرر في مبيعات المكتب منذ 5 أيام» */
+function duplicateLabel(d: DealPhoneRow): string {
+  const place = d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب";
+  return `مكرر في ${place} ${sinceLabel(d.deal_date || d.created_at)}`.trim();
+}
+
 // المبيعات المكتبية: نبقي على الصناديق الثلاثة الأساسية.
 const OFFICE_STAGE_BOXES: StageBox[] = [
   { key: "انتظار الدفع", icon: "💳", label: "ينتظر الدفع", color: "amber", sublabel: "اجمع الفلوس اليوم!" },
@@ -2505,19 +2523,18 @@ export function SalesSection({ salesType }: SalesPageProps) {
                       const others = otherDealsWithPhone(deal.client_phone, deal.id);
                       if (others.length === 0) return null;
                       return (
-                        <div className="mt-1 flex flex-wrap items-center gap-1" dir="rtl">
-                          <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold">
-                            <AlertTriangle className="w-3 h-3" />مكرر
-                          </span>
+                        <div className="mt-1 flex flex-col items-start gap-1" dir="rtl">
                           {others.slice(0, 3).map((o) => (
                             <Link
                               key={o.id}
                               href={dealHref(o)}
                               onClick={() => { handledDealParam.current = null; }}
-                              title={`${o.client_name}${o.stage ? ` — ${o.stage}` : ""}${o.sales_type === "support" ? " — مبيعات الدعم" : " — مبيعات المكتب"}`}
-                              className="text-[10px] font-mono text-amber-600 dark:text-amber-400 underline hover:text-primary"
+                              title={`${o.client_name}${o.stage ? ` — ${o.stage}` : ""}${o.assigned_rep_name ? ` — ${o.assigned_rep_name}` : ""} — ${formatDate(o.deal_date || o.created_at)}`}
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold hover:bg-amber-500/25"
                             >
-                              {o.client_code || "صفقة"}
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              {duplicateLabel(o)}
+                              <span className="font-mono underline" dir="ltr">{o.client_code || "صفقة"}</span>
                             </Link>
                           ))}
                           {others.length > 3 && <span className="text-[10px] text-muted-foreground">+{others.length - 3}</span>}
@@ -3032,11 +3049,11 @@ export function SalesSection({ salesType }: SalesPageProps) {
                             onClick={() => { setProfileQuery(deal.client_phone || deal.client_name); setProfileOpen(true); }}
                             className="text-sm font-bold text-foreground hover:text-primary hover:underline transition-colors text-right"
                           >{deal.client_name}</button>
-                          {otherDealsWithPhone(deal.client_phone, deal.id).length > 0 && (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded bg-amber-400 text-amber-950 font-bold">
-                              <AlertTriangle className="w-3 h-3" />مكرر
+                          {otherDealsWithPhone(deal.client_phone, deal.id).slice(0, 3).map((o) => (
+                            <span key={o.id} className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded bg-amber-400 text-amber-950 font-bold">
+                              <AlertTriangle className="w-3 h-3" />{duplicateLabel(o)}
                             </span>
-                          )}
+                          ))}
                           <ColorBadge color={STAGE_BADGE_COLOR[deal.stage] || "cyan"} text={deal.stage} />
                           <span className="text-xs font-bold text-cyan">{formatMoney(deal.deal_value)}</span>
                           {daysSince > 0 && (
