@@ -563,7 +563,7 @@ export async function fetchDeals(salesType?: "office" | "support"): Promise<Deal
 }
 
 /** خفيف: جوالات كل صفقات المنظمة (مكتب + دعم) — لفحص «الرقم مسجل مسبقاً» عند إضافة صفقة. */
-export type DealPhoneRow = Pick<Deal, "id" | "client_name" | "client_phone" | "client_code" | "stage" | "sales_type" | "assigned_rep_name" | "deal_date">;
+export type DealPhoneRow = Pick<Deal, "id" | "client_name" | "client_phone" | "client_code" | "stage" | "sales_type" | "assigned_rep_name" | "deal_date" | "created_at">;
 
 export async function fetchDealPhones(): Promise<DealPhoneRow[]> {
   const supabase = createClient();
@@ -572,7 +572,7 @@ export async function fetchDealPhones(): Promise<DealPhoneRow[]> {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("deals")
-      .select("id, client_name, client_phone, client_code, stage, sales_type, assigned_rep_name, deal_date")
+      .select("id, client_name, client_phone, client_code, stage, sales_type, assigned_rep_name, deal_date, created_at")
       .eq("org_id", getOrgId())
       .not("client_phone", "is", null)
       .neq("client_phone", "")
