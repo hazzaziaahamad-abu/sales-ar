@@ -46,7 +46,7 @@ export function useIsWorkOwner() {
   return !!user?.isSuperAdmin && !isImpersonating;
 }
 
-export function WorkDayWatcher() {
+export function WorkDayWatcher({ startCard = true }: { startCard?: boolean }) {
   const owner = useIsWorkOwner();
   const { user } = useAuth();
   const clock = useWorkClock();
@@ -60,7 +60,7 @@ export function WorkDayWatcher() {
 
   useEffect(() => {
     if (!owner || mode) return;
-    const want = clock.phase === "on" && !ls(key("start")) ? "start"
+    const want = startCard && clock.phase === "on" && !ls(key("start")) ? "start"
       : clock.phase === "after" && !ls(key("shutdown")) ? "shutdown" : null;
     if (!want) return;
     let alive = true;
@@ -72,7 +72,7 @@ export function WorkDayWatcher() {
       setMode(want);
     });
     return () => { alive = false; };
-  }, [owner, mode, clock.phase, key]);
+  }, [owner, mode, clock.phase, key, startCard]);
 
   useEffect(() => {
     if (!mode) return;

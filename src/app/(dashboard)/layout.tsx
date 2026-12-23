@@ -30,9 +30,9 @@ import { MentionAlertBanner, isMentionsManager, buildMentionUrl } from "@/compon
 const OPEN_MENTION_EVENT = "open-mention";
 
 /**
- * النوافذ اللي تطلع من نفسها عند فتح اللوحة (الترحيب، متابعة اليوم، تذكيرات الفريق واحتفالاتها،
- * تخطيط الليلة، بداية/نهاية الدوام، رسائل المدرب، موعد النوم، تفعيل الإشعارات).
- * موقوفة للجميع بطلب الإدارة — true يرجّعها كلها.
+ * النوافذ اللي تطلع أول ما تفتح اللوحة: الترحيب، متابعة اليوم، بطاقة بداية الدوام،
+ * احتفالات الفريق الفائتة، وطلب تفعيل الإشعارات. موقوفة للجميع بطلب الإدارة — true يرجّعها.
+ * التذكيرات المرتبطة بوقت أو حدث (تذكيرات الفريق، تخطيط الليلة، نهاية الدوام، المدرب) ما تتأثر.
  */
 const OPEN_POPUPS_ENABLED: boolean = false;
 
@@ -854,21 +854,16 @@ export default function DashboardLayout({
       <ManagementChatNotifLoader onLoad={addNotifications} />
       <LiveNotifSubscriptions onLoad={addNotifications} />
       <PageTracker />
-      {/* المنبثقات تتأجل أثناء جلسة التركيز */}
+      {/* التذكيرات والمنبثقات تتأجل أثناء جلسة التركيز */}
       <FocusGate>
-        {/* احتفال المبيعة يطلع وقت إغلاق صفقة فقط — مو عند فتح اللوحة */}
         <SaleCelebration />
-        {OPEN_POPUPS_ENABLED && (
-          <>
-            <WelcomePopup />
-            <UrgentFollowupPopup />
-            <TeamRemindersPopup />
-            <TeamCelebrationToast />
-            <EveningPlanPrompt />
-            <WorkDayWatcher />
-            <OwnerWatchers />
-          </>
-        )}
+        {OPEN_POPUPS_ENABLED && <WelcomePopup />}
+        {OPEN_POPUPS_ENABLED && <UrgentFollowupPopup />}
+        <TeamRemindersPopup />
+        <TeamCelebrationToast catchUp={OPEN_POPUPS_ENABLED} />
+        <EveningPlanPrompt />
+        <WorkDayWatcher startCard={OPEN_POPUPS_ENABLED} />
+        <OwnerWatchers />
       </FocusGate>
       <FocusOverlay />
       <PushRefresher />
