@@ -29,6 +29,13 @@ import { MentionAlertBanner, isMentionsManager, buildMentionUrl } from "@/compon
 
 const OPEN_MENTION_EVENT = "open-mention";
 
+/**
+ * النوافذ اللي تطلع من نفسها عند فتح اللوحة (الترحيب، متابعة اليوم، تذكيرات الفريق واحتفالاتها،
+ * تخطيط الليلة، بداية/نهاية الدوام، رسائل المدرب، موعد النوم، تفعيل الإشعارات).
+ * موقوفة للجميع بطلب الإدارة — true يرجّعها كلها.
+ */
+const OPEN_POPUPS_ENABLED: boolean = false;
+
 type BrowserNotif = { title: string; body: string; mention?: AppNotification["metadata"] };
 
 // إشعار المتصفح: الضغط عليه يرجّع للتبويب، ولو كان منشن يفتح ملخص العميل على الملاحظة
@@ -847,16 +854,21 @@ export default function DashboardLayout({
       <ManagementChatNotifLoader onLoad={addNotifications} />
       <LiveNotifSubscriptions onLoad={addNotifications} />
       <PageTracker />
-      {/* التذكيرات والمنبثقات تتأجل أثناء جلسة التركيز */}
+      {/* المنبثقات تتأجل أثناء جلسة التركيز */}
       <FocusGate>
+        {/* احتفال المبيعة يطلع وقت إغلاق صفقة فقط — مو عند فتح اللوحة */}
         <SaleCelebration />
-        <WelcomePopup />
-        <UrgentFollowupPopup />
-        <TeamRemindersPopup />
-        <TeamCelebrationToast />
-        <EveningPlanPrompt />
-        <WorkDayWatcher />
-        <OwnerWatchers />
+        {OPEN_POPUPS_ENABLED && (
+          <>
+            <WelcomePopup />
+            <UrgentFollowupPopup />
+            <TeamRemindersPopup />
+            <TeamCelebrationToast />
+            <EveningPlanPrompt />
+            <WorkDayWatcher />
+            <OwnerWatchers />
+          </>
+        )}
       </FocusGate>
       <FocusOverlay />
       <PushRefresher />
@@ -917,7 +929,7 @@ export default function DashboardLayout({
           />
         )}
 
-        <FocusGate><BrowserNotifBanner /></FocusGate>
+        <FocusGate>{OPEN_POPUPS_ENABLED && <BrowserNotifBanner />}</FocusGate>
 
         {/* AI Chat — hidden on agent page */}
         {!isAgentPage && (
