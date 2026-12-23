@@ -50,6 +50,7 @@ import {
   Users,
   BadgeCheck,
 } from "lucide-react";
+import { SALES_TYPE_LABEL, toSalesType, type SalesType } from "@/lib/sales-types";
 
 /* CSS variable color → hex for donut chart */
 const COLOR_HEX: Record<string, string> = {
@@ -428,9 +429,9 @@ function FinanceContent() {
   };
   const collDeals = completedDealsAll.filter(d => inCollMonth(dealRevenueMonth(d)));
   const collRenewals = completedRenewalsAll.filter(r => inCollMonth(renewalRevenueMonth(r)));
-  const collectionRows: { key: string; id: string; kind: "office" | "support" | "renewal"; rep: string; source: string; name: string; value: number; product: string; date: string; status: CollectionStatus }[] = [
+  const collectionRows: { key: string; id: string; kind: SalesType | "renewal"; rep: string; source: string; name: string; value: number; product: string; date: string; status: CollectionStatus }[] = [
     ...collDeals.map(d => ({
-      key: `d-${d.id}`, id: d.id, kind: (d.sales_type === "support" ? "support" : "office") as "office" | "support", rep: d.assigned_rep_name || "—", source: d.source || "—", name: d.client_name, value: d.deal_value,
+      key: `d-${d.id}`, id: d.id, kind: toSalesType(d.sales_type), rep: d.assigned_rep_name || "—", source: d.source || "—", name: d.client_name, value: d.deal_value,
       product: d.plan || "—", date: dayOf(d.close_date || d.deal_date),
       status: (d.collection_status || "معلق") as CollectionStatus,
     })),
@@ -1348,9 +1349,10 @@ function FinanceContent() {
                               <span className={`px-2 py-0.5 rounded-md text-[12px] font-medium border ${
                                 row.kind === "office" ? "bg-cyan/10 text-cyan border-cyan/20"
                                 : row.kind === "support" ? "bg-amber/10 text-amber border-amber/20"
+                                : row.kind === "q" ? "bg-violet-500/10 text-violet-400 border-violet-500/20"
                                 : "bg-cc-green/10 text-cc-green border-cc-green/20"
                               }`}>
-                                {row.kind === "office" ? "مبيعات المكتب" : row.kind === "support" ? "مبيعات الدعم" : "تجديد"}
+                                {row.kind === "renewal" ? "تجديد" : SALES_TYPE_LABEL[row.kind]}
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-foreground whitespace-nowrap">{row.rep}</td>

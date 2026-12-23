@@ -30,6 +30,7 @@ function timeAgo(timestamp: string): string {
 const SECTION_PATH: Record<string, string> = {
   support: "/support",
   "support-sales": "/support-sales",
+  "q-sales": "/q-sales",
   development: "/development",
   team: "/team",
   sales: "/sales",

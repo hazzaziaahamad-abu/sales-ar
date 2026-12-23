@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getOrgId, markMentionNotificationsRead, resolveClientProfileTarget } from "@/lib/supabase/db";
 import { useAuth } from "@/lib/auth-context";
-import { isSupportSalesMerged } from "@/lib/sales-merge";
+import { salesPagePath } from "@/lib/sales-types";
 import type { MentionNotification } from "@/types";
 import { MentionReplyDialog } from "@/components/mentions/mention-reply-dialog";
 
@@ -42,8 +42,8 @@ export async function buildMentionUrl(t: MentionTarget, access?: PageAccess): Pr
     const { query, salesType } = await resolveClientProfileTarget(type, t.entityId, t.entityName);
     if (query) params.set("profile", query);
     if (type === "deal") {
-      const canOpenSupportSales = !access || access.isSuperAdmin || !!access.allowedPages?.includes("support-sales");
-      if (salesType === "support" && !isSupportSalesMerged(getOrgId()) && canOpenSupportSales) base = "/support-sales";
+      const path = salesPagePath(salesType, getOrgId());
+      if (!access || access.isSuperAdmin || access.allowedPages?.includes(path.slice(1))) base = path;
       params.set("deal", t.entityId);
     }
   } else if (t.entityName) {

@@ -5,7 +5,7 @@ import { fetchRecentUpdates, fetchActivityLogs, fetchDealSalesType, fetchTrainin
 import type { ActivityLog, TrainingSessionLog, Employee } from "@/types";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
-import { isSupportSalesMerged } from "@/lib/sales-merge";
+import { salesPagePath } from "@/lib/sales-types";
 import { saudiDateStr } from "@/lib/utils/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ColorBadge } from "@/components/ui/color-badge";
@@ -204,8 +204,7 @@ export function RecentUpdatesView({
     if (section === "renewals") return router.push(`/renewals?renewal=${id}`);
     const salesType = await fetchDealSalesType(id).catch(() => "office");
     if (!salesType) return; // الصفقة انحذفت
-    const path = salesType === "support" && !isSupportSalesMerged(orgId) ? "/support-sales" : "/sales";
-    router.push(`${path}?deal=${id}&view=profile`);
+    router.push(`${salesPagePath(salesType, orgId)}?deal=${id}&view=profile`);
   }, [router, orgId]);
 
   const loadData = useCallback(

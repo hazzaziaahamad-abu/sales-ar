@@ -74,6 +74,7 @@ import {
   Trophy,
   Wand2,
 } from "lucide-react";
+import { SALES_TYPE_PAGE, toSalesType } from "@/lib/sales-types";
 
 /* ---------- constants ---------- */
 
@@ -209,7 +210,7 @@ export default function TargetingPage() {
   /* Open a deal-linked client back in its sales table, flashing the row. */
   function openDeal(c: TargetClient) {
     if (!c.deal_id) return;
-    const base = c.sales_type === "support" ? "/support-sales" : "/sales";
+    const base = SALES_TYPE_PAGE[toSalesType(c.sales_type)];
     router.push(`${base}?deal=${c.deal_id}`);
   }
   const todayStr = dateToLocal(today);

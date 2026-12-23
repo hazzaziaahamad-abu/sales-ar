@@ -9,6 +9,7 @@ import {
 import { saudiDateStr } from "@/lib/utils/format";
 import type { Deal, Renewal } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SALES_TYPE_LABEL, toSalesType } from "@/lib/sales-types";
 
 // تأكيدات المبيعات: كل بيع مكتمل (صفقة أو تجديد) يحتاج تحقق المدير.
 // التأكيد يُخزَّن هنا فقط ولا يغيّر شيئاً في أقسام المبيعات/التجديدات.
@@ -57,7 +58,7 @@ function toSales(deals: Deal[], renewals: Renewal[]): SaleItem[] {
       day: dayOf(at),
       client: d.client_name,
       rep: d.assigned_rep_name || "بلا مسؤول",
-      kind: d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب",
+      kind: SALES_TYPE_LABEL[toSalesType(d.sales_type)],
       plan: d.plan,
       amount: d.deal_value || 0,
       at,

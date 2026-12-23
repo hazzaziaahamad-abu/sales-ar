@@ -103,6 +103,7 @@ import {
   ChevronRight,
   MessageCircle,
 } from "lucide-react";
+import { type SalesType } from "@/lib/sales-types";
 
 /* ─── Permanently closed cancel reasons — excluded from main list ─── */
 const CLOSED_FOREVER_REASONS = new Set(["اغلاق المحل", "مو حاب يجدد بدون سبب", "الادارة رفضت"]);
@@ -433,7 +434,7 @@ export default function RenewalsPage() {
   const [yearFilter, setYearFilter] = useState<number>(new Date().getFullYear());
 
   /* sales type tabs: all / office / support */
-  const [salesTypeTab, setSalesTypeTab] = useState<"all" | "office" | "support">("all");
+  const [salesTypeTab, setSalesTypeTab] = useState<"all" | SalesType>("all");
   const typedRenewals = salesTypeTab === "all"
     ? renewals
     : renewals.filter((r) => (r.sales_type || "support") === salesTypeTab);
@@ -1258,7 +1259,8 @@ export default function RenewalsPage() {
           { key: "all" as const, label: "الكل", count: renewals.length },
           { key: "office" as const, label: "تجديدات المكتب", count: renewals.filter((r) => r.sales_type === "office").length },
           { key: "support" as const, label: "تجديدات الدعم", count: renewals.filter((r) => (r.sales_type || "support") === "support").length },
-        ]).map((tab) => {
+          { key: "q" as const, label: "تجديدات Q", count: renewals.filter((r) => r.sales_type === "q").length },
+        ]).filter((tab) => tab.key !== "q" || tab.count > 0).map((tab) => {
           const active = salesTypeTab === tab.key;
           return (
             <button

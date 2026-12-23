@@ -17,6 +17,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { CheckCircle, XCircle, Clock, Inbox, Copy, ExternalLink } from "lucide-react";
+import { SALES_TYPE_LABEL, toSalesType } from "@/lib/sales-types";
 
 export default function RequestsPage() {
   const { activeOrgId: orgId, user: authUser } = useAuth();
@@ -168,9 +169,9 @@ export default function RequestsPage() {
               >
                 <div className="flex items-center gap-4">
                   <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold ${
-                    deal.sales_type === "support" ? "bg-orange-500/15 text-orange-400" : "bg-emerald-500/15 text-emerald-400"
+                    deal.sales_type === "q" ? "bg-violet-500/15 text-violet-400" : deal.sales_type === "support" ? "bg-orange-500/15 text-orange-400" : "bg-emerald-500/15 text-emerald-400"
                   }`}>
-                    {deal.sales_type === "support" ? "د" : "م"}
+                    {deal.sales_type === "q" ? "Q" : deal.sales_type === "support" ? "د" : "م"}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -233,7 +234,7 @@ export default function RequestsPage() {
               <InfoRow label="المرحلة" value={detailDeal.stage || "قيد التواصل"} />
               <InfoRow label="المصدر" value={detailDeal.source || "—"} />
               <InfoRow label="الباقة" value={detailDeal.plan || "—"} />
-              <InfoRow label="القسم" value={isSupportSalesMerged(orgId) ? "المبيعات" : detailDeal.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب"} />
+              <InfoRow label="القسم" value={isSupportSalesMerged(orgId) ? "المبيعات" : SALES_TYPE_LABEL[toSalesType(detailDeal.sales_type)]} />
               <InfoRow label="المسؤول" value={detailDeal.assigned_rep_name || "—"} />
               <InfoRow label="مرسل الطلب" value={detailDeal.submitter_name || "—"} />
               {detailDeal.notes && <InfoRow label="ملاحظات" value={detailDeal.notes} />}

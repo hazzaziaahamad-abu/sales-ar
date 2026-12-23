@@ -2,18 +2,20 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { toSalesType, type SalesType } from "@/lib/sales-types";
 
 interface CelebrationEvent {
   id: string;
   repName: string;
   clientName: string;
   value: number;
-  type: "office" | "support" | "renewal";
+  type: SalesType | "renewal";
 }
 
 const TYPE_LABELS: Record<string, string> = {
   office: "بيعة مكتب",
   support: "بيعة دعم",
+  q: "بيعة Q",
   renewal: "تجديد",
 };
 
@@ -139,7 +141,7 @@ export function SaleCelebration() {
               repName: (newRow.assigned_rep_name as string) || "أحد الفريق",
               clientName: (newRow.client_name as string) || "",
               value: (newRow.deal_value as number) || 0,
-              type: newRow.sales_type === "support" ? "support" : "office",
+              type: toSalesType(newRow.sales_type),
             });
           }
         }
@@ -154,7 +156,7 @@ export function SaleCelebration() {
             repName: (newRow.assigned_rep_name as string) || "أحد الفريق",
             clientName: (newRow.client_name as string) || "",
             value: (newRow.deal_value as number) || 0,
-            type: newRow.sales_type === "support" ? "support" : "office",
+            type: toSalesType(newRow.sales_type),
           });
         }
       )

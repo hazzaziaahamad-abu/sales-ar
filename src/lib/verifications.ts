@@ -5,7 +5,7 @@ export type VerifyTemplate = "trial" | "awaiting_payment" | "stale" | "renewals_
 /** «طلب عام»: المدير يرسل بدون نوع تقرير، والموظف يختار من الأنواع. */
 export const GENERAL = "general";
 export type RequestTemplate = VerifyTemplate | typeof GENERAL;
-export type VerifyScope = "support" | "office" | "all" | "renewals";
+export type VerifyScope = "support" | "office" | "q" | "all" | "renewals";
 export type VerifyStatus = "pending" | "answered" | "reviewed";
 export type EntityType = "deal" | "renewal";
 
@@ -22,6 +22,7 @@ export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as VerifyTemplate[];
 export const SCOPE_LABELS: Record<VerifyScope, string> = {
   support: "مبيعات الدعم",
   office: "مبيعات المكتب",
+  q: "مبيعات Q",
   all: "الكل",
   renewals: "التجديدات",
 };
@@ -31,8 +32,8 @@ export function scopeOptions(entity: EntityType, salesMerged = false): { value: 
   // نحجز: مبيعات الدعم مدموجة مع المبيعات — خيار واحد يشمل كل الصفقات
   if (entity !== "renewal" && salesMerged) return [{ value: "all", label: "المبيعات" }];
   return entity === "renewal"
-    ? [{ value: "renewals", label: "التجديدات (الكل)" }, { value: "support", label: "تجديدات الدعم" }, { value: "office", label: "تجديدات المكتب" }]
-    : [{ value: "support", label: "مبيعات الدعم" }, { value: "office", label: "مبيعات المكتب" }, { value: "all", label: "الكل" }];
+    ? [{ value: "renewals", label: "التجديدات (الكل)" }, { value: "support", label: "تجديدات الدعم" }, { value: "office", label: "تجديدات المكتب" }, ...(salesMerged ? [] : [{ value: "q" as const, label: "تجديدات Q" }])]
+    : [{ value: "support", label: "مبيعات الدعم" }, { value: "office", label: "مبيعات المكتب" }, { value: "q", label: "مبيعات Q" }, { value: "all", label: "الكل" }];
 }
 
 /** اسم القسم في عنوان الطلب. */
@@ -101,5 +102,6 @@ export function progressOf(req: VerificationRequest) {
 export function updatePageOf(template: RequestTemplate, scope: VerifyScope): { href: string; label: string } {
   if (template === GENERAL) return { href: "/daily-huddle?tab=verify", label: "طلبات التحقق" };
   if (TEMPLATES[template].entity === "renewal") return { href: "/renewals", label: "التجديدات" };
+  if (scope === "q") return { href: "/q-sales", label: "مبيعات Q" };
   return scope === "support" ? { href: "/support-sales", label: "مبيعات الدعم" } : { href: "/sales", label: "المبيعات" };
 }

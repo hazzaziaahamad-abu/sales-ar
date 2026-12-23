@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrgQr, resolveOrgSession, isConnectedStatus, isWaConfigured } from "@/lib/wa/client";
+import { getOrgQr, resolveOrgSession, isConnectedStatus, isWaConfigured, toWaChannel, waSessionKey } from "@/lib/wa/client";
 import { requireUser } from "../_auth";
 
 export async function GET(req: NextRequest) {
@@ -16,12 +16,13 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const key = waSessionKey(orgId, toWaChannel(req.nextUrl.searchParams.get("channel")));
   try {
-    const session = await resolveOrgSession(orgId);
+    const session = await resolveOrgSession(key);
     if (session && isConnectedStatus(session.status)) {
       return NextResponse.json({ status: session.status, qr: null });
     }
-    const qr = await getOrgQr(orgId);
+    const qr = await getOrgQr(key);
     return NextResponse.json({ status: session?.status ?? "disconnected", qr });
   } catch (err) {
     return NextResponse.json(

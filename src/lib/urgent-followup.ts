@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { getOrgId, URGENT_FOLLOWUP_STAGES, URGENT_ADMIN_DAYS, urgentSinceFilter } from "@/lib/supabase/db";
 import type { Deal } from "@/types";
+import { type SalesType } from "@/lib/sales-types";
 
 export { URGENT_FOLLOWUP_STAGES, URGENT_ADMIN_DAYS };
 
@@ -53,7 +54,7 @@ export function isUrgentAdmin(user: { isSuperAdmin?: boolean; roleName?: string 
  * repName = صفقات موظف واحد فقط. salesType = قسم واحد (المكتب / الدعم).
  * sinceDays = صفقات آخر N يوم فقط (حسب تاريخ الصفقة) — للمدير.
  */
-export async function fetchUrgentDeals(opts?: { repName?: string; salesType?: "office" | "support"; sinceDays?: number; stages?: readonly string[] }): Promise<UrgentDeal[]> {
+export async function fetchUrgentDeals(opts?: { repName?: string; salesType?: SalesType; sinceDays?: number; stages?: readonly string[] }): Promise<UrgentDeal[]> {
   const supabase = createClient();
   const orgId = getOrgId();
 

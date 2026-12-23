@@ -4,6 +4,7 @@ import { getTicketAccess } from "@/lib/api/work-ticket-access";
 import { hasPermission } from "@/lib/permissions";
 import { saudiDateStr } from "@/lib/utils/format";
 import { ACHIEVEMENT_CATEGORIES, type AchievementItem } from "@/lib/achievements";
+import { SALES_TYPE_LABEL, toSalesType } from "@/lib/sales-types";
 
 export const runtime = "nodejs";
 
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
   const items: AchievementItem[] = [];
   for (const d of deals.data ?? []) items.push({
     id: `deal:${d.id}`, source: "deal", title: d.client_name,
-    detail: [d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب", d.plan].filter(Boolean).join(" · "),
+    detail: [SALES_TYPE_LABEL[toSalesType(d.sales_type)], d.plan].filter(Boolean).join(" · "),
     who: d.assigned_rep_name, day: dayOf(d.close_date), value: d.deal_value ?? 0,
   });
   for (const r of renewals.data ?? []) items.push({

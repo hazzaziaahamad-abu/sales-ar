@@ -740,7 +740,7 @@ export default function OperationsPage() {
           { label: salesMerged ? "المبيعات" : "مبيعات المكتب", href: "/sales", color: "#10B981", icon: <TrendingUp className="w-4 h-4" /> },
           { label: "التجديدات",       href: "/renewals",      color: "#F59E0B", icon: <RefreshCw className="w-4 h-4" /> },
           { label: "الدعم",           href: "/support",       color: "#F97316", icon: <Headphones className="w-4 h-4" /> },
-          ...(salesMerged ? [] : [{ label: "مبيعات الدعم", href: "/support-sales", color: "#8B5CF6", icon: <Briefcase className="w-4 h-4" /> }]),
+          ...(salesMerged ? [] : [{ label: "مبيعات الدعم", href: "/support-sales", color: "#8B5CF6", icon: <Briefcase className="w-4 h-4" /> }, { label: "مبيعات Q", href: "/q-sales", color: "#A855F7", icon: <TrendingUp className="w-4 h-4" /> }]),
         ].map(q => (
           <Link
             key={q.href}

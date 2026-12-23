@@ -21,6 +21,7 @@ const THRESHOLDS = {
 // ─── Shift config ──────────────────────────────────────────────────────────
 const SUPPORT_ROLES = ["دعم", "دعم فني", "support"];
 const SUPPORT_SALES_ROLES = ["مبيعات الدعم", "مبيعات دعم", "support sales"];
+const Q_SALES_ROLES = ["مبيعات q", "q sales", "q"];
 const OFFICE_SALES_ROLES = ["مبيعات", "مبيعات المكتب", "sales"];
 const RENEWAL_ROLES = ["تجديدات", "تجديد", "renewals"];
 const INACTIVE_DEAL_STAGES = ["مكتملة", "مرفوض مع سبب", "كنسل التجربة", "استهداف خاطئ", "غير مهتم", "غير متجاوب"];
@@ -32,12 +33,16 @@ const DAY_NAMES_AR = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "�
 const getSaudiHour = saudiHour;
 const getSaudiDate = saudiNow;
 
-type DeptType = "support" | "support_sales" | "office_sales" | "renewals";
+type DeptType = "support" | "support_sales" | "q_sales" | "office_sales" | "renewals";
+
+/** أقسام الشفتين (صباحي/مسائي) بنفس حدود الدعم */
+const isShiftDept = (d: DeptType) => d === "support" || d === "support_sales" || d === "q_sales";
 
 function getDepartment(role: string | undefined): DeptType {
   const r = (role || "").toLowerCase().trim();
   if (SUPPORT_ROLES.some((s) => r === s.toLowerCase())) return "support";
   if (SUPPORT_SALES_ROLES.some((s) => r === s.toLowerCase())) return "support_sales";
+  if (Q_SALES_ROLES.includes(r)) return "q_sales";
   if (RENEWAL_ROLES.some((s) => r === s.toLowerCase())) return "renewals";
   return "office_sales";
 }
@@ -47,7 +52,7 @@ function isInShift(dept: DeptType, shiftType: "morning" | "evening" | undefined,
 
   const hour = getSaudiHour(now);
 
-  if (dept === "support" || dept === "support_sales") {
+  if (isShiftDept(dept)) {
     if (shiftType === "evening") {
       return hour >= 17 || hour < 1;
     }
@@ -69,7 +74,7 @@ function getShiftStartToday(dept: DeptType, shiftType: "morning" | "evening" | u
     return start;
   }
 
-  if ((dept === "support" || dept === "support_sales") && shiftType === "evening") {
+  if (isShiftDept(dept) && shiftType === "evening") {
     // مسائي: 17:00 سعودي = 14:00 UTC
     const start = new Date(now);
     start.setUTCHours(17 - 3, 0, 0, 0); // 14:00 UTC
@@ -91,6 +96,7 @@ function getShiftLabel(dept: DeptType, shiftType: "morning" | "evening" | undefi
   if (dept === "renewals") return "تجديدات";
   if (dept === "support") return shiftType === "evening" ? "دعم — مسائي" : "دعم — صباحي";
   if (dept === "support_sales") return shiftType === "evening" ? "مبيعات الدعم — مسائي" : "مبيعات الدعم — صباحي";
+  if (dept === "q_sales") return shiftType === "evening" ? "مبيعات Q — مسائي" : "مبيعات Q — صباحي";
   return "مبيعات المكتب";
 }
 
@@ -199,7 +205,7 @@ function computeEmployeeGaps(
       const department = getDepartment(emp.role);
       const shiftType = getEmployeeShift(emp.name);
       const onShift = isInShift(department, shiftType, nowDate);
-      const usesSupportThreshold = department === "support" || department === "support_sales";
+      const usesSupportThreshold = isShiftDept(department);
       const threshold = usesSupportThreshold ? THRESHOLDS.support : THRESHOLDS.sales;
       const deptLabel = getShiftLabel(department, shiftType);
 
@@ -276,7 +282,7 @@ function computeEmployeeGaps(
       ];
       const extraShiftCount = department === "renewals" ? 0 : allTodayDates.filter((dateStr) => {
         const h = getSaudiHour(new Date(dateStr));
-        if ((department === "support" || department === "support_sales") && shiftType === "evening") {
+        if (isShiftDept(department) && shiftType === "evening") {
           return !(h >= 17 || h < 1); // خارج المسائي
         }
         return !(h >= 9 && h < 17); // خارج الصباحي
@@ -337,6 +343,7 @@ const STATUS_CONFIG: Record<
 const DEPT_COLORS: Record<DeptType, { bg: string; text: string }> = {
   support: { bg: "bg-cc-purple/10", text: "text-cc-purple" },
   support_sales: { bg: "bg-orange-400/10", text: "text-orange-400" },
+  q_sales: { bg: "bg-violet-400/10", text: "text-violet-400" },
   office_sales: { bg: "bg-cc-blue/10", text: "text-cc-blue" },
   renewals: { bg: "bg-sky-400/10", text: "text-sky-400" },
 };
@@ -621,7 +628,7 @@ function EmployeeView({
   const emp = employees.find((e) => e.name.trim() === name);
   const department = getDepartment(emp?.role);
   const shiftType = getEmployeeShift(name);
-  const usesSupportThreshold = department === "support" || department === "support_sales";
+  const usesSupportThreshold = isShiftDept(department);
   const threshold = usesSupportThreshold ? THRESHOLDS.support : THRESHOLDS.sales;
   const shiftStart = getShiftStartToday(department, shiftType);
   const shiftStartMs = shiftStart.getTime();
@@ -650,7 +657,7 @@ function EmployeeView({
   ];
   const extraShiftCount = department === "renewals" ? 0 : allTodayItems.filter((dateStr) => {
     const h = getSaudiHour(new Date(dateStr));
-    if ((department === "support" || department === "support_sales") && shiftType === "evening") {
+    if (isShiftDept(department) && shiftType === "evening") {
       return !(h >= 17 || h < 1);
     }
     return !(h >= 9 && h < 17);

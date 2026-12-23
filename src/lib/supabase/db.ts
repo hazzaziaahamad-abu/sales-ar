@@ -4,6 +4,7 @@ import { todayLocal, saudiDateStr } from "@/lib/utils/format";
 import { phoneSearchCore, phoneLikePattern, phoneMatchesCore } from "@/lib/phone-search";
 import { buildSubscriberCandidates, diffAgainstExisting, type SubscriberCandidate } from "@/lib/targeting-subscribers";
 import type { Deal, Ticket, Employee, Project, Partnership, KPISnapshot, Review, Renewal, Referral, MonthlyExpense, MonthlyBudget, StartupCost, Marketer, SalesActivity, SalesTarget, RepWeeklyScore, PipPlan, SalesGuideSetting, SalesMessage, SalesMessageRating, FollowUpNote, MentionNotification, PendingDeal, TargetClient, TargetClientLog, GiftOffer, EmployeeTask, Package, AcademyContent, LearningStage, LearningLesson, LearningQuiz, ActivityLog, TrainingKnowledge, ProductFeature, TrainingSessionLog, MarketingPlan, PlanAxis, PlanIdea, DealKpiStage } from "@/types";
+import { SALES_TYPE_PREFIX, toSalesType, type SalesType } from "@/lib/sales-types";
 
 const DEFAULT_ORG = "00000000-0000-0000-0000-000000000001";
 
@@ -206,7 +207,7 @@ export async function fetchTeamActivityForDay(day: string): Promise<{
 
 // ─── CLIENT CODE GENERATOR ──────────────────────────────────────────────────
 
-async function getNextClientCode(table: "deals" | "renewals", prefix: "S" | "R" | "D"): Promise<string> {
+async function getNextClientCode(table: "deals" | "renewals", prefix: "S" | "R" | "D" | "Q"): Promise<string> {
   const supabase = createClient();
   let query = supabase
     .from(table)
@@ -273,7 +274,7 @@ export async function resolveClientProfileTarget(
   entityType: "deal" | "renewal" | "ticket",
   entityId: string,
   fallbackName = "",
-): Promise<{ query: string; salesType?: "office" | "support" }> {
+): Promise<{ query: string; salesType?: SalesType }> {
   const supabase = createClient();
   const table = entityType === "deal" ? "deals" : entityType === "renewal" ? "renewals" : "tickets";
   const phoneCol = entityType === "renewal" ? "customer_phone" : "client_phone";
@@ -283,7 +284,7 @@ export async function resolveClientProfileTarget(
     const { data } = await supabase.from(table).select(cols)
       .eq("org_id", getOrgId()).eq("id", entityId).maybeSingle();
     const row = data as Record<string, string | null> | null;
-    const salesType = row?.sales_type === "support" ? "support" : row?.sales_type === "office" ? "office" : undefined;
+    const salesType = row?.sales_type ? toSalesType(row.sales_type) : undefined;
     const phone = sanitizeClientSearch(row?.[phoneCol] || "");
     return { query: phone || row?.[nameCol] || fallbackName, salesType };
   } catch {
@@ -538,7 +539,7 @@ export async function saveSupervisorTeams(teams: SupervisorTeams): Promise<void>
 
 // ─── DEALS ───────────────────────────────────────────────────────────────────
 
-export async function fetchDeals(salesType?: "office" | "support"): Promise<Deal[]> {
+export async function fetchDeals(salesType?: SalesType): Promise<Deal[]> {
   const supabase = createClient();
   // Supabase يرجّع 1000 صف كحد أقصى لكل طلب — نجلب على صفحات حتى لا تسقط الصفقات الأقدم
   const PAGE = 1000;
@@ -597,7 +598,7 @@ export async function createDeal(
   deal: Omit<Deal, "id" | "org_id" | "created_at" | "updated_at">
 ): Promise<Deal> {
   const supabase = createClient();
-  const prefix = deal.sales_type === "support" ? "D" : "S";
+  const prefix = SALES_TYPE_PREFIX[toSalesType(deal.sales_type)];
   deal = { ...deal, client_name: normalizeClientName(deal.client_name, deal.client_phone, "create") as string };
   const client_code = await getNextClientCode("deals", prefix);
   // Auto-trim name fields to prevent duplicates
@@ -2010,7 +2011,7 @@ export async function approvePendingDeal(id: string, reviewerName: string): Prom
   if (fetchErr || !pd) throw fetchErr || new Error("Not found");
 
   // 2. Create real deal
-  const prefix = pd.sales_type === "support" ? "D" : "S";
+  const prefix = SALES_TYPE_PREFIX[toSalesType(pd.sales_type)];
   const client_code = await getNextClientCode("deals", prefix);
   const dealDate = todayLocal();
   const d = new Date(dealDate);
@@ -2172,7 +2173,7 @@ export async function clearDailyTarget(id: string): Promise<void> {
 export async function fetchTargetedDealIds(
   month: number,
   year: number,
-  salesType: "office" | "support"
+  salesType: SalesType
 ): Promise<string[]> {
   const supabase = createClient();
   const { data, error } = await supabase
@@ -2196,7 +2197,7 @@ export async function addDealToTargeting(
   deal: Deal,
   month: number,
   year: number,
-  salesType: "office" | "support",
+  salesType: SalesType,
   targetDate: string
 ): Promise<void> {
   const supabase = createClient();

@@ -8,6 +8,7 @@ import {
   renewalRank, riyadhDate, speedOf, stageRank,
   type DailyPlan, type Department, type DeptMember, type Outcome, type PlanActivity, type QueueItem, type DailySettings,
 } from "./shared";
+import { type SalesType } from "@/lib/sales-types";
 
 export interface DailyState {
   me: { id: string; name: string; isManager: boolean; viewingAs: boolean };
@@ -68,7 +69,7 @@ export async function loadQueue(state: DailyState, opts?: { all?: boolean }): Pr
   const items: QueueItem[] = [];
   const eod = endOfTodayRiyadh();
 
-  for (const dept of state.departments.filter((d): d is "office" | "support" => d !== "renewals")) {
+  for (const dept of state.departments.filter((d): d is SalesType => d !== "renewals")) {
     const urgent = await fetchUrgentDeals({ repName: name, salesType: dept, stages: QUEUE_DEAL_STAGES });
     for (const u of urgent) {
       const d = u.deal;

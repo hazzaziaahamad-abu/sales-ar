@@ -414,6 +414,7 @@ export default function DisciplinePage() {
                 const sectionLabel: Record<string, string> = {
                   "/sales": "مبيعات المكتب",
                   "/support-sales": "مبيعات الدعم",
+                  "/q-sales": "مبيعات Q",
                   "/renewals": "تجديدات",
                   "/support": "دعم",
                 };

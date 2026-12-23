@@ -3,9 +3,10 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getAuthUser, isSuperAdmin } from "@/lib/permissions";
 import { getChallengeProfile, isHuddleManager } from "@/lib/api/challenge-access";
 import {
-  DEFAULT_PIPELINE_RATES, SETTING_KEYS, parseSettings, riyadhDate,
+  DEFAULT_PIPELINE_RATES, DEPARTMENTS, SETTING_KEYS, parseSettings, riyadhDate,
   type DailySettings, type Department, type DeptBaseline,
 } from "./shared";
+import { SALES_TYPES } from "@/lib/sales-types";
 
 export interface DailyAccess {
   userId: string;
@@ -82,7 +83,7 @@ const renewalPaidDate = (r: { payment_date: string | null; updated_at: string | 
 type DealRow = { deal_value: number | null; sales_type: string | null; assigned_rep_name: string | null; month: number | null; year: number | null };
 type RenewalRow = { plan_price: number | null; assigned_rep: string | null; status: string; renewal_date: string | null; payment_date: string | null; updated_at: string | null; sales_type: string | null };
 
-/** أساسيات الأقسام الثلاثة للشهر: المحقق، آخر ٣ أشهر، القائمة الساخنة. */
+/** أساسيات الأقسام للشهر: المحقق، آخر ٣ أشهر، القائمة الساخنة. */
 export async function loadBaselines(orgId: string, period: string, withHistory: boolean): Promise<Record<Department, DeptBaseline>> {
   const months = withHistory ? prevMonths(period, 3) : [];
   const all = [...months, period];
@@ -107,9 +108,9 @@ export async function loadBaselines(orgId: string, period: string, withHistory: 
   const renewals = (renData ?? []) as RenewalRow[];
 
   const empty = (): DeptBaseline => ({ history: [], pipeline: [], avgValue: 0, mtd: 0, mtdByRep: {}, newPerDay: 0 });
-  const out: Record<Department, DeptBaseline> = { office: empty(), support: empty(), renewals: empty() };
+  const out: Record<Department, DeptBaseline> = { office: empty(), support: empty(), q: empty(), renewals: empty() };
 
-  for (const dept of ["office", "support"] as const) {
+  for (const dept of SALES_TYPES) {
     const rows = deals.filter((d) => d.sales_type === dept);
     const per = (p: string) => rows.filter((d) => ym(d.year!, d.month!) === p);
     const b = out[dept];
@@ -148,7 +149,7 @@ export async function loadBaselines(orgId: string, period: string, withHistory: 
 
   if (withHistory) {
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
-    await Promise.all((["office", "support"] as const).map(async (dept) => {
+    await Promise.all(SALES_TYPES.map(async (dept) => {
       const stages = Object.keys(DEFAULT_PIPELINE_RATES);
       const counts = await Promise.all(stages.map(async (stage) => {
         const { count } = await supabaseAdmin.from("deals").select("id", { count: "exact", head: true })
@@ -162,7 +163,7 @@ export async function loadBaselines(orgId: string, period: string, withHistory: 
     }));
   }
 
-  for (const d of ["office", "support", "renewals"] as const) out[d].mtd = Math.round(out[d].mtd);
+  for (const d of DEPARTMENTS) out[d].mtd = Math.round(out[d].mtd);
   return out;
 }
 

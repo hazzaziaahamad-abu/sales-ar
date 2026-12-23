@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrgSnapshot, isWaConfigured, WaRateLimitError } from "@/lib/wa/client";
+import { getOrgSnapshot, isWaConfigured, toWaChannel, waSessionKey, WaRateLimitError } from "@/lib/wa/client";
 import { requireUser } from "../_auth";
 
 export async function GET(req: NextRequest) {
@@ -16,8 +16,9 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const key = waSessionKey(orgId, toWaChannel(req.nextUrl.searchParams.get("channel")));
   try {
-    const { session, qr } = await getOrgSnapshot(orgId);
+    const { session, qr } = await getOrgSnapshot(key);
     if (!session) {
       return NextResponse.json({ status: "disconnected", session: null, qr: null });
     }

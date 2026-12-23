@@ -52,7 +52,7 @@ export async function buildItems(orgId: string, template: VerifyTemplate, scope:
     } else {
       q = q.eq("status", template === "renewals_awaiting_payment" ? "انتظار الدفع" : "جاري المتابعة");
     }
-    if (scope === "support") q = q.eq("sales_type", "support");
+    if (scope === "support" || scope === "q") q = q.eq("sales_type", scope);
     if (scope === "office") q = q.or("sales_type.eq.office,sales_type.is.null");
     if (rep === REP_NONE) q = q.is("assigned_rep", null);
     else if (rep) q = q.eq("assigned_rep", rep);
@@ -74,7 +74,7 @@ export async function buildItems(orgId: string, template: VerifyTemplate, scope:
     let q = supabaseAdmin.from("deals")
       .select("id, client_name, client_phone, assigned_rep_name, deal_value, plan, stage, created_at")
       .eq("org_id", orgId);
-    if (scope === "support") q = q.eq("sales_type", "support");
+    if (scope === "support" || scope === "q") q = q.eq("sales_type", scope);
     if (scope === "office") q = q.or("sales_type.eq.office,sales_type.is.null");
     if (rep === REP_NONE) q = q.is("assigned_rep_name", null);
     else if (rep) q = q.eq("assigned_rep_name", rep);
@@ -130,7 +130,7 @@ export async function currentState(orgId: string, rows: { items: VerifyItem[] }[
 /** الإعدادات المشتركة بين المعاينة وإنشاء الطلب. */
 export function parseFilters(src: { template?: unknown; scope?: unknown; stale_days?: unknown; rep?: unknown }) {
   const template = TEMPLATE_KEYS.includes(src.template as VerifyTemplate) ? (src.template as VerifyTemplate) : null;
-  const rawScope: VerifyScope = ["support", "office", "all", "renewals"].includes(src.scope as string) ? (src.scope as VerifyScope) : "all";
+  const rawScope: VerifyScope = ["support", "office", "q", "all", "renewals"].includes(src.scope as string) ? (src.scope as VerifyScope) : "all";
   // «التجديدات» = كل التجديدات؛ مع قوالب الصفقات تعني الكل
   const scope: VerifyScope = template && TEMPLATES[template].entity === "deal" && rawScope === "renewals" ? "all" : rawScope;
   // عدد الأيام: إجباري لقوالب «بدون تواصل/تحديث» (افتراضي 7)، واختياري للباقي (فاضي = الكل)

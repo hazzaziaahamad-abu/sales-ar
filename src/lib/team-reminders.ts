@@ -8,6 +8,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { getOrgId } from "@/lib/supabase/db";
 import { saudiDateStr } from "@/lib/utils/format";
+import { SALES_TYPES, SALES_TYPE_PAGE, toSalesType } from "@/lib/sales-types";
 
 export type ReminderSlot = "start" | "mid";
 export type ReminderItemKey = "open_deals" | "follow_up_log" | "tickets" | "cheer";
@@ -118,8 +119,9 @@ export async function buildReminderItems(user: RepUser, slot: ReminderSlot): Pro
 
   if (total > 0) {
     const sample = hot.length ? hot : touched;
-    const supportCount = sample.filter((d) => d.sales_type === "support").length;
-    const dealsHref = sample.length && supportCount > sample.length / 2 ? "/support-sales" : "/sales";
+    // القسم اللي فيه أغلب الصفقات
+    const main = SALES_TYPES.find((t) => sample.filter((d) => toSalesType(d.sales_type) === t).length > sample.length / 2);
+    const dealsHref = SALES_TYPE_PAGE[main ?? "office"];
 
     items.push({
       key: "open_deals",

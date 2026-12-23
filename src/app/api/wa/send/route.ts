@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendTextFromOrg, isWaConfigured } from "@/lib/wa/client";
+import { sendTextFromOrg, isWaConfigured, toWaChannel, waSessionKey } from "@/lib/wa/client";
 import { requireUser } from "../_auth";
 
 export async function POST(req: NextRequest) {
@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { orgId, to, text } = await req.json().catch(() => ({}));
+  const { orgId, channel, to, text } = await req.json().catch(() => ({}));
   if (!orgId || !to || !text) {
     return NextResponse.json(
       { error: "orgId, to (phone number) and text are required" },
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await sendTextFromOrg(String(orgId), String(to), String(text));
+    const result = await sendTextFromOrg(waSessionKey(String(orgId), toWaChannel(channel)), String(to), String(text));
     return NextResponse.json({ ok: true, result });
   } catch (err) {
     return NextResponse.json(

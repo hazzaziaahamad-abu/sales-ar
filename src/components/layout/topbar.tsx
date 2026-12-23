@@ -12,6 +12,7 @@ import { OwnerStatusPill } from "@/components/health/owner-watchers";
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "نظرة عامة",
   "/sales": "المبيعات",
+  "/q-sales": "مبيعات Q",
   "/renewals": "التجديدات",
   "/satisfaction": "رضا العملاء",
   "/support": "الدعم",
@@ -26,6 +27,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 const PAGE_SUBTITLES: Record<string, string> = {
   "/dashboard": "لوحة تنفيذية مركزة على الإشارات الأهم الآن",
+  "/q-sales": "متابعة صفقات فريق Q وخط الأنابيب",
   "/sales": "متابعة الصفقات وخط الأنابيب من مكان واحد",
   "/renewals": "متابعة تجديد العملاء ومعدلات الاحتفاظ",
   "/satisfaction": "مؤشرات رضا العملاء وتحليل NPS",

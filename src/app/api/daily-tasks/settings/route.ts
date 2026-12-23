@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getDailyAccess, loadBaselines, loadSettings, saveSetting } from "@/lib/daily-tasks/server";
 import { DEPARTMENTS, SETTING_KEYS, riyadhDate, riyadhPeriod, type Department, type DeptMembers } from "@/lib/daily-tasks/shared";
+import { toSalesType } from "@/lib/sales-types";
 
 export const runtime = "nodejs";
 
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
             .filter((m: { user_id?: string }) => m?.user_id && valid.has(m.user_id))
             .map((m: { user_id: string; sales_type?: string }) => ({
               user_id: m.user_id, name: valid.get(m.user_id)!,
-              ...(d === "renewals" ? { sales_type: m.sales_type === "office" ? "office" as const : "support" as const } : {}),
+              ...(d === "renewals" ? { sales_type: m.sales_type ? toSalesType(m.sales_type) : "support" as const } : {}),
             }));
         }
         await saveSetting(access.orgId, SETTING_KEYS.members, out);

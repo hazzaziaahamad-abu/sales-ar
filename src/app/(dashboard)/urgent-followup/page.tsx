@@ -18,15 +18,17 @@ import {
   CRITICAL_DAYS,
   type UrgentDeal,
 } from "@/lib/urgent-followup";
+import { SALES_TYPE_LABEL, salesPagePath, toSalesType, type SalesType } from "@/lib/sales-types";
 
 type Period = "اليوم" | "الأسبوع" | "الشهر" | "الكل";
 const PERIODS: Period[] = ["اليوم", "الأسبوع", "الشهر", "الكل"];
 
-type TypeFilter = "" | "office" | "support";
+type TypeFilter = "" | SalesType;
 const TYPES: { key: TypeFilter; label: string }[] = [
   { key: "", label: "كل الأقسام" },
   { key: "office", label: "المبيعات" },
   { key: "support", label: "مبيعات الدعم" },
+  { key: "q", label: "مبيعات Q" },
 ];
 
 const STAGE_CFG: Record<string, { label: string; hint: string; icon: typeof CreditCard; text: string; bg: string; border: string }> = {
@@ -63,7 +65,7 @@ export default function UrgentFollowupPage() {
   // البانر في كل قسم يفتح الصفحة على قسمه: /urgent-followup?type=office
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("type");
-    if (t === "office" || t === "support") setTypeFilter(t);
+    if (t === "office" || t === "support" || t === "q") setTypeFilter(t);
   }, []);
 
   const load = useCallback(async () => {
@@ -274,7 +276,7 @@ export default function UrgentFollowupPage() {
                   list.map((i) => {
                     const d = i.deal;
                     const days = i.staleDays;
-                    const salesHref = `${d.sales_type === "support" ? "/support-sales" : "/sales"}?deal=${d.id}&edit=1`;
+                    const salesHref = `${salesPagePath(d.sales_type, activeOrgId)}?deal=${d.id}&edit=1`;
                     return (
                       <div
                         key={d.id}
@@ -289,7 +291,7 @@ export default function UrgentFollowupPage() {
                               )}
                               {d.deal_value > 0 && <span>{formatMoney(d.deal_value)}</span>}
                               {d.plan && <span>{d.plan}</span>}
-                              <span>{d.sales_type === "support" && !salesMerged ? "مبيعات الدعم" : "المبيعات"}</span>
+                              <span>{salesMerged || toSalesType(d.sales_type) === "office" ? "المبيعات" : SALES_TYPE_LABEL[toSalesType(d.sales_type)]}</span>
                             </div>
                           </div>
                           <span

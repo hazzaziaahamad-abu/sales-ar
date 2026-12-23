@@ -29,7 +29,7 @@ const RANK_STYLES = [
 /* ─── Star Employee Card (Hero Card) ─── */
 export function StarEmployeeCard({ deals, salesType }: { deals: Deal[]; salesType?: string }) {
   const leaderboard = useMemo(() => buildLeaderboard(deals), [deals]);
-  const hideScore = salesType === "support";
+  const hideScore = salesType === "support" || salesType === "q";
   // مبيعات الدعم: النجم حسب قيمة المنجز بدل النقاط
   const star = useMemo(() => {
     if (!hideScore) return leaderboard[0];
@@ -140,7 +140,7 @@ export function StarEmployeeCard({ deals, salesType }: { deals: Deal[]; salesTyp
 export function Leaderboard({ deals, salesType }: { deals: Deal[]; salesType?: string }) {
   const raw = useMemo(() => buildLeaderboard(deals), [deals]);
   // مبيعات الدعم: نخفي النقاط ونرتّب حسب قيمة المنجز بدل النقاط
-  const hideScore = salesType === "support";
+  const hideScore = salesType === "support" || salesType === "q";
   const leaderboard = useMemo(() => {
     if (!hideScore) return raw;
     return [...raw]

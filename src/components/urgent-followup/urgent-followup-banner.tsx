@@ -5,11 +5,12 @@ import Link from "next/link";
 import { Siren, ChevronLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { fetchUrgentDeals, isUrgentAdmin, URGENT_FOLLOWUP_STAGES, URGENT_ADMIN_DAYS, STALE_DAYS, type UrgentDeal } from "@/lib/urgent-followup";
+import { type SalesType } from "@/lib/sales-types";
 
 const STAGE_ICON: Record<string, string> = { "انتظار الدفع": "💳", "تجريبي": "🧪", "تجهيز": "⚙️" };
 
 /** بانر أحمر في أعلى منتصف القسم — يعرض الحالات المهمة الخاصة بهذا القسم فقط */
-export function UrgentFollowupBanner({ salesType }: { salesType: "office" | "support" }) {
+export function UrgentFollowupBanner({ salesType }: { salesType: SalesType }) {
   const { user, activeOrgId } = useAuth();
   const [items, setItems] = useState<UrgentDeal[] | null>(null);
   const admin = isUrgentAdmin(user);
