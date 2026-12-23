@@ -4,8 +4,9 @@ import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { Trophy, Clock } from "lucide-react";
 import { fetchDeals, fetchRenewals } from "@/lib/supabase/db";
+import { toSalesType, type SalesType } from "@/lib/sales-types";
 
-type SaleType = "office" | "support" | "renewal";
+type SaleType = SalesType | "renewal";
 
 interface LastSaleInfo {
   clientName: string;
@@ -14,12 +15,13 @@ interface LastSaleInfo {
   date: string;
 }
 
-const ALL_TYPES: SaleType[] = ["office", "support", "renewal"];
+const ALL_TYPES: SaleType[] = ["office", "support", "q", "renewal"];
 
 type BannerMode = SaleType[] | "hidden" | null;
 
 function sectionsFromPath(pathname: string): BannerMode {
   if (pathname.startsWith("/support-sales")) return ["support"];
+  if (pathname.startsWith("/q-sales")) return ["q"];
   if (pathname.startsWith("/sales")) return ["office"];
   if (pathname.startsWith("/renewals")) return ["renewal"];
   if (pathname.startsWith("/secretary")) return ALL_TYPES;
@@ -68,6 +70,7 @@ function formatMoney(n: number): string {
 const TYPE_LABEL: Record<SaleType, string> = {
   office: "مبيعات المكتب",
   support: "مبيعات الدعم",
+  q: "مبيعات Q",
   renewal: "التجديدات",
 };
 
@@ -119,7 +122,7 @@ export function LastSaleBanner() {
     if (sections === "hidden") return;
 
     const requested = sections ?? ALL_TYPES;
-    const needDeals = requested.includes("office") || requested.includes("support");
+    const needDeals = requested.includes("office") || requested.includes("support") || requested.includes("q");
     const needRenewals = requested.includes("renewal");
 
     Promise.all([
@@ -132,7 +135,7 @@ export function LastSaleBanner() {
 
         for (const d of deals) {
           if (d.stage !== "مكتملة") continue;
-          const dealType: SaleType = d.sales_type === "support" ? "support" : "office";
+          const dealType: SaleType = toSalesType(d.sales_type);
           if (!requested.includes(dealType)) continue;
           const saleDate = pickCompletedDate(d.close_date, d.updated_at, d.created_at);
           const t = new Date(saleDate).getTime();

@@ -6,6 +6,7 @@ import { createFollowUpNote, createRenewal, fetchRenewals, getOrgId, updateDeal,
 import { triggerSaleCelebration } from "@/components/layout/sale-celebration";
 import { dateToLocal, saudiTimestamp } from "@/lib/utils/format";
 import type { Deal, Renewal } from "@/types";
+import { SALES_TYPE_SHORT, toSalesType, type SalesType } from "@/lib/sales-types";
 
 /** Auto-create a renewal one year out from a completed deal, with dedup. */
 export async function autoCreateRenewalFromDeal(
@@ -15,7 +16,7 @@ export async function autoCreateRenewalFromDeal(
   plan: string,
   dealValue: number,
   assignedRep: string | undefined,
-  salesType: "office" | "support",
+  salesType: SalesType,
   author: string,
 ) {
   try {
@@ -50,7 +51,7 @@ export async function autoCreateRenewalFromDeal(
       status: "مجدول تجديد",
       assigned_rep: assignedRep || undefined,
       sales_type: salesType,
-      notes: `تجديد تلقائي من صفقة ${salesType === "office" ? "مكتب" : "دعم"} مكتملة — ${author}`,
+      notes: `تجديد تلقائي من صفقة ${SALES_TYPE_SHORT[salesType]} مكتملة — ${author}`,
     });
     createFollowUpNote("deal", dealId, `🔄 تم إنشاء تجديد تلقائي للعميل بتاريخ ${target}`, author).catch(console.error);
   } catch (err) {
@@ -66,7 +67,7 @@ export async function completeDeal(dealId: string, author: string): Promise<bool
   if (!old || old.stage === "مكتملة") return false;
   await updateDeal(dealId, { stage: "مكتملة", close_date: saudiTimestamp() });
   createFollowUpNote("deal", dealId, `📝 تحديث تلقائي:\nالمرحلة: ${old.stage} ← مكتملة`, author).catch(console.error);
-  const salesType = old.sales_type === "office" ? "office" : "support";
+  const salesType = toSalesType(old.sales_type);
   triggerSaleCelebration({ id: `deal-${dealId}`, repName: old.assigned_rep_name || author, clientName: old.client_name, value: Number(old.deal_value) || 0, type: salesType });
   if (old.plan) {
     autoCreateRenewalFromDeal(dealId, old.client_name, old.client_phone, old.plan, Number(old.deal_value) || 0, old.assigned_rep_name, salesType, author);

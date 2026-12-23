@@ -70,6 +70,7 @@ import { isMentionsManager, MENTIONS_UPDATED_EVENT } from "@/components/mentions
 import { useWorkClock } from "@/components/work/work-clock";
 import { fmtDuration } from "@/lib/work-hours";
 import { useHuddleManagers } from "@/lib/huddle-managers";
+import { hasQSales } from "@/lib/sales-types";
 
 export const NAV_ITEMS = [
   // هام جداً — ظاهرة لكل الموظفين دائماً (بدون صلاحية) عشان ما تضيع متابعة انتظار الدفع / التجريبي / التجهيز
@@ -112,6 +113,7 @@ export const NAV_ITEMS = [
   // مرجع لكل الفريق: تفاصيل بوابات الدفع وشركات التوصيل (التعديل للمدراء)
   { label: "الشركات المرتبطة", href: "/integrations", slug: "integrations", icon: Link2, color: "violet", group: "المبيعات والدعم", alwaysVisible: true },
   { label: "مبيعات الدعم", href: "/support-sales", slug: "support-sales", icon: TrendingUp, color: "orange", group: "المبيعات والدعم" },
+  { label: "مبيعات Q", href: "/q-sales", slug: "q-sales", icon: TrendingUp, color: "violet", group: "المبيعات والدعم" },
   { label: "الدعم", href: "/support", slug: "support", icon: Headphones, color: "orange", group: "المبيعات والدعم" },
   // Hidden: merged into "مهامي" — { label: "دليل المبيعات", href: "/sales-guide", slug: "sales-guide", icon: BookOpen, color: "amber" },
   { label: "التجديدات", href: "/renewals", slug: "renewals", icon: RefreshCw, color: "sky", group: "المتابعة" },
@@ -230,6 +232,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   // Filter nav items by user permissions
   const visibleItems = NAV_ITEMS.filter((item) => {
     // نحجز: «مبيعات الدعم» مدموجة مع «المبيعات»
+    if (item.slug === "q-sales" && !hasQSales(activeOrgId)) return false;
     if (item.slug === "support-sales" && isSupportSalesMerged(activeOrgId)) return false;
     if ((item as { managerOnly?: boolean }).managerOnly) return isManager;
     if ((item as { dailyManager?: boolean }).dailyManager) return isDailyManager && !isImpersonating;

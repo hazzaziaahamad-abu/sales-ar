@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Settings2 } from "lucide-react";
 import { formatMoneyFull } from "@/lib/utils/format";
 import {
-  DEPARTMENTS, DEPT_LABEL, suggestFromHistory, suggestFromPipeline,
+  DEPARTMENTS, DEPT_LABEL, departmentsFor, suggestFromHistory, suggestFromPipeline,
   type DailyPlan, type DailySettings, type Department, type DeptBaseline, type DeptMember, type DeptTargetRow, type TargetMethod,
 } from "@/lib/daily-tasks/shared";
 import { DailyReportView } from "./daily-report";
 import { DailyTasksBar } from "./daily-tasks-bar";
+import { type SalesType } from "@/lib/sales-types";
+import { useAuth } from "@/lib/auth-context";
 
 interface SettingsData {
   period: string;
@@ -38,6 +40,7 @@ export function DailySettingsCenter() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<"reports" | "goals" | "daily" | "team">("reports");
+  const depts = departmentsFor(useAuth().activeOrgId);
   const [dept, setDept] = useState<Department>("office");
   const [date, setDate] = useState<string>("");
 
@@ -84,7 +87,7 @@ export function DailySettingsCenter() {
       {tab === "goals" && (
         <>
           <div className="flex flex-wrap gap-1.5">
-            {DEPARTMENTS.map((d) => (
+            {depts.map((d) => (
               <button key={d} type="button" onClick={() => setDept(d)} className={`rounded-full border px-4 py-1 text-sm font-bold ${dept === d ? "border-cyan bg-cyan text-[#07090F]" : "border-border text-muted-foreground"}`}>{DEPT_LABEL[d]}</button>
             ))}
           </div>
@@ -287,6 +290,7 @@ function Goals({ data, dept, onSave }: { data: SettingsData; dept: Department; o
 
 // ─── النشاط اليومي ───────────────────────────────────────────────────────
 function DailyTargets({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: string) => Promise<void> }) {
+  const depts = departmentsFor(useAuth().activeOrgId);
   const [act, setAct] = useState(data.settings.activity);
   const [cap, setCap] = useState(data.settings.queueCap);
   const [speed, setSpeed] = useState(data.settings.speed);
@@ -294,7 +298,7 @@ function DailyTargets({ data, onSave }: { data: SettingsData; onSave: (b: unknow
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
         <b>أهداف النشاط اليومية</b>
-        {DEPARTMENTS.map((d) => (
+        {depts.map((d) => (
           <div key={d} className="space-y-1.5 rounded-lg bg-muted/50 p-2.5">
             <div className="font-bold">{DEPT_LABEL[d]}</div>
             <label className="flex items-center justify-between gap-2 text-muted-foreground">محاولات استهداف يومياً
@@ -332,6 +336,7 @@ function DailyTargets({ data, onSave }: { data: SettingsData; onSave: (b: unknow
 
 // ─── الفريق وأيام العمل ──────────────────────────────────────────────────
 function Team({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: string) => Promise<void> }) {
+  const depts = departmentsFor(useAuth().activeOrgId);
   const [members, setMembers] = useState(data.settings.members);
   const [days, setDays] = useState<number[]>(data.settings.workDays);
   const has = (d: Department, id: string) => (members[d] ?? []).some((m) => m.user_id === id);
@@ -339,7 +344,7 @@ function Team({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: st
     const list = cur[d] ?? [];
     return { ...cur, [d]: has(d, u.id) ? list.filter((m) => m.user_id !== u.id) : [...list, { user_id: u.id, name: u.name, ...(d === "renewals" ? { sales_type: "support" as const } : {}) }] };
   });
-  const setRenewType = (id: string, t: "office" | "support") =>
+  const setRenewType = (id: string, t: SalesType) =>
     setMembers((cur) => ({ ...cur, renewals: (cur.renewals ?? []).map((m: DeptMember) => (m.user_id === id ? { ...m, sales_type: t } : m)) }));
 
   return (
@@ -349,19 +354,19 @@ function Team({ data, onSave }: { data: SettingsData; onSave: (b: unknown, m: st
         <p className="text-xs text-muted-foreground">يظهر شريط «مهام اليوم» لمن في التوزيع فقط. الطابور يتبع الموظف المسند في الصفقة أو التجديد.</p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[420px] text-sm">
-            <thead className="text-xs text-muted-foreground"><tr><th className="py-1.5 text-right">الموظف</th>{DEPARTMENTS.map((d) => <th key={d} className="py-1.5">{DEPT_LABEL[d]}</th>)}</tr></thead>
+            <thead className="text-xs text-muted-foreground"><tr><th className="py-1.5 text-right">الموظف</th>{depts.map((d) => <th key={d} className="py-1.5">{DEPT_LABEL[d]}</th>)}</tr></thead>
             <tbody>
               {data.users.map((u) => (
                 <tr key={u.id} className="border-t border-border">
                   <td className="py-1.5">{u.name}</td>
-                  {DEPARTMENTS.map((d) => (
+                  {depts.map((d) => (
                     <td key={d} className="py-1.5 text-center">
                       <input type="checkbox" checked={has(d, u.id)} onChange={() => toggle(d, u)} aria-label={`${u.name} · ${DEPT_LABEL[d]}`} />
                       {d === "renewals" && has(d, u.id) && (
                         <select value={(members.renewals ?? []).find((m) => m.user_id === u.id)?.sales_type ?? "support"}
-                          onChange={(e) => setRenewType(u.id, e.target.value as "office" | "support")}
+                          onChange={(e) => setRenewType(u.id, e.target.value as SalesType)}
                           className="mr-1 rounded border border-border bg-muted px-1 text-[11px]">
-                          <option value="support">دعم</option><option value="office">مكتب</option>
+                          <option value="support">دعم</option><option value="office">مكتب</option>{depts.includes("q") && <option value="q">Q</option>}
                         </select>
                       )}
                     </td>

@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth-context";
 import { Search, Phone, User, ShoppingBag, RefreshCw, Headphones, FileText, ChevronDown, ChevronUp, Clock, X, Pencil, Check, StickyNote, BarChart2, Trophy, MessageSquarePlus, Send, AtSign, Bell, BellOff, CalendarClock, ShieldCheck, ShieldOff, Plus, PhoneCall, Sparkles, Lock, LockOpen, Loader2, AlertTriangle } from "lucide-react";
 import type { Deal, Renewal, Ticket, FollowUpNote, DealKpiStage, Employee } from "@/types";
 import { expiryFromRenewals } from "@/lib/targeting-subscribers";
+import { SALES_TYPE_SHORT, toSalesType } from "@/lib/sales-types";
 
 const STAGE_COLORS: Record<string, string> = {
   "مكتملة": "bg-emerald-500/15 text-emerald-400 border-emerald-500/20",
@@ -325,7 +326,8 @@ function DealCard({ deal, notes, employees }: { deal: Deal; notes: FollowUpNote[
   const [showNotes, setShowNotes] = useState(false);
   const [showKpi, setShowKpi] = useState(false);
   const dealNotes = notes.filter(n => n.entity_type === "deal" && n.entity_id === deal.id);
-  const isSupport = deal.sales_type === "support";
+  const salesType = toSalesType(deal.sales_type);
+  const hasKpi = salesType !== "office"; // مراحل KPI للدعم وQ
   return (
     <div className="rounded-lg border border-border/40 bg-card/50 p-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -336,7 +338,7 @@ function DealCard({ deal, notes, employees }: { deal: Deal; notes: FollowUpNote[
         </div>
       </div>
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">{isSupport ? "دعم" : "مكتب"} · {deal.plan || "—"}</span>
+        <span className="text-xs text-muted-foreground">{SALES_TYPE_SHORT[salesType]} · {deal.plan || "—"}</span>
         <span className="text-xs font-bold text-emerald-400">{formatMoney(deal.deal_value)}</span>
       </div>
       {deal.assigned_rep_name && (
@@ -354,12 +356,12 @@ function DealCard({ deal, notes, employees }: { deal: Deal; notes: FollowUpNote[
       {deal.notes && (
         <p className="text-[12px] text-muted-foreground/70 line-clamp-2">{deal.notes}</p>
       )}
-      {isSupport && (
+      {hasKpi && (
         <button onClick={() => setShowKpi(!showKpi)} className="text-[12px] text-orange-400 hover:underline flex items-center gap-1">
           <BarChart2 className="w-3 h-3" /> {showKpi ? "إخفاء" : "عرض"} مراحل KPI
         </button>
       )}
-      {showKpi && isSupport && <DealKpiSection deal={deal} employees={employees} />}
+      {showKpi && hasKpi && <DealKpiSection deal={deal} employees={employees} />}
       {dealNotes.length > 0 && (
         <>
           <button onClick={() => setShowNotes(!showNotes)} className="text-[12px] text-primary hover:underline flex items-center gap-1">

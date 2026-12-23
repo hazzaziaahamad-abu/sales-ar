@@ -26,7 +26,7 @@ const BATCH = 30;
 
 const CATEGORY_AR: Record<string, string> = {
   ticket: "تذكرة دعم فني", work: "طلب/تطوير داخلي", office_sales: "صفقة مبيعات المكتب",
-  support_sales: "صفقة مبيعات الدعم", renewal: "تجديد اشتراك",
+  support_sales: "صفقة مبيعات الدعم", q_sales: "صفقة مبيعات Q", renewal: "تجديد اشتراك",
 };
 
 const SYSTEM = `أنت مساعد مدير مبيعات ودعم في شركة سعودية. تستلم قائمة عناصر (تذاكر، صفقات، تجديدات، طلبات داخلية) ما تحدّثت من يومين أو أكثر.

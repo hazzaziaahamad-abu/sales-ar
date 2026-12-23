@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ensureOrgSession, getOrgQr, isConnectedStatus, isWaConfigured } from "@/lib/wa/client";
+import { ensureOrgSession, getOrgQr, isConnectedStatus, isWaConfigured, toWaChannel, waSessionKey } from "@/lib/wa/client";
 import { requireUser } from "../_auth";
 
 /** Ensure the org's session exists + is started, then return status + QR. */
@@ -7,7 +7,7 @@ export async function POST(req: NextRequest) {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { orgId } = await req.json().catch(() => ({}));
+  const { orgId, channel } = await req.json().catch(() => ({}));
   if (!orgId) return NextResponse.json({ error: "orgId is required" }, { status: 400 });
 
   if (!isWaConfigured()) {
@@ -17,11 +17,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const key = waSessionKey(String(orgId), toWaChannel(channel));
   try {
-    const session = await ensureOrgSession(orgId);
+    const session = await ensureOrgSession(key);
     let qr = null;
     if (!isConnectedStatus(session?.status)) {
-      qr = await getOrgQr(orgId).catch(() => null);
+      qr = await getOrgQr(key).catch(() => null);
     }
     return NextResponse.json({
       status: session?.status ?? "initializing",

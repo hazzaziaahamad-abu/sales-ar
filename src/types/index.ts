@@ -1,8 +1,10 @@
+import type { SalesType } from "@/lib/sales-types";
+
 export interface Deal {
   id: string;
   org_id: string;
   client_code?: string;
-  sales_type?: "office" | "support";
+  sales_type?: SalesType;
   client_name: string;
   client_phone?: string;
   deal_value: number;
@@ -206,7 +208,7 @@ export interface Renewal {
   cancel_reason?: string;
   assigned_rep?: string;
   notes?: string;
-  sales_type?: "office" | "support";
+  sales_type?: SalesType;
   collection_status?: "محصّل" | "معلق" | "متأخر";
   created_at: string;
   updated_at: string;
@@ -501,7 +503,7 @@ export interface TargetClient {
   /** When the row was created by selecting a deal, links back to that deal. */
   deal_id?: string;
   /** Sales section the linked deal belongs to (used to open it in place). */
-  sales_type?: "office" | "support";
+  sales_type?: SalesType;
   /** Suggested pitch (loyalty cards / cashier) for imported subscribers. */
   recommendation?: string;
   recommendation_priority?: "high" | "medium" | "low";
@@ -535,7 +537,7 @@ export interface TargetClientLog {
 export interface PendingDeal {
   id: string;
   org_id: string;
-  sales_type: "office" | "support";
+  sales_type: SalesType;
   client_name: string;
   client_phone?: string;
   deal_value: number;

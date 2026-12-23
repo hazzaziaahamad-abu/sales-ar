@@ -23,6 +23,7 @@ import { formatMoneyFull, todayLocal, dateToLocal, saudiDateStr } from "@/lib/ut
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Deal, Renewal, Employee, Ticket } from "@/types";
+import { SALES_TYPE_LABEL, toSalesType, type SalesType } from "@/lib/sales-types";
 
 /* ─── Constants ─── */
 const GOAL_90DAY = 70000;
@@ -498,6 +499,7 @@ function DealRow({
 const ACCENT_STYLES: Record<string, { border: string; bg: string; text: string }> = {
   emerald: { border: "border-emerald-500/20", bg: "bg-emerald-500/[0.05]", text: "text-emerald-400" },
   orange: { border: "border-orange-500/20", bg: "bg-orange-500/[0.05]", text: "text-orange-400" },
+  violet: { border: "border-violet-500/20", bg: "bg-violet-500/[0.05]", text: "text-violet-400" },
   rose: { border: "border-rose-500/20", bg: "bg-rose-500/[0.05]", text: "text-rose-400" },
   sky: { border: "border-sky-500/20", bg: "bg-sky-500/[0.05]", text: "text-sky-400" },
 };
@@ -509,7 +511,7 @@ function PerformerCard({
   data,
 }: {
   title: string;
-  accent: "emerald" | "orange" | "rose" | "sky";
+  accent: "emerald" | "orange" | "violet" | "rose" | "sky";
   unit: string;
   data: { top?: { name: string; value: number; subValue?: string }; bottom?: { name: string; value: number; subValue?: string }; total: number };
 }) {
@@ -611,10 +613,13 @@ function RepAction({ repName, phoneMap, message }: { repName?: string; phoneMap:
 function SourceBadge({ deal: d }: { deal: Deal }) {
   const { activeOrgId } = useAuth();
   const merged = isSupportSalesMerged(activeOrgId);
-  const support = d.sales_type === "support" && !merged;
+  const type = toSalesType(d.sales_type);
+  const color = merged || type === "office" ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+    : type === "q" ? "bg-violet-500/10 text-violet-300 border-violet-500/20"
+    : "bg-orange-500/10 text-orange-300 border-orange-500/20";
   return (
-    <span className={`text-[10px] px-1.5 py-0.5 rounded-full border shrink-0 ${support ? "bg-orange-500/10 text-orange-300 border-orange-500/20" : "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"}`}>
-      {support ? "مبيعات الدعم" : merged ? "المبيعات" : "مبيعات المكتب"}
+    <span className={`text-[10px] px-1.5 py-0.5 rounded-full border shrink-0 ${color}`}>
+      {merged ? "المبيعات" : SALES_TYPE_LABEL[type]}
     </span>
   );
 }
@@ -961,8 +966,8 @@ function formatDayLabel(date: string) {
 
 type MonthDayStat = {
   date: string; day: number; future: boolean;
-  office: number; support: number; renewals: number;
-  officeRev: number; supportRev: number; renewalRev: number;
+  office: number; support: number; q: number; renewals: number;
+  officeRev: number; supportRev: number; qRev: number; renewalRev: number;
   ticketsNew: number; ticketsResolved: number; totalRev: number;
 };
 
@@ -1017,7 +1022,7 @@ function DayStrip({ days, selectedDay, onSelect }: {
 }
 
 // ألوان ثابتة لكل قسم (نفس ألوان كروت الملخص) — متحقق منها للتباين وعمى الألوان على الخلفيتين
-const SERIES_COLORS = { office: "#059669", support: "#ea580c", renewals: "#0284c7", tickets: "#f43f5e", ticketsNew: "#8b5cf6" };
+const SERIES_COLORS = { office: "#059669", support: "#ea580c", q: "#c026d3", renewals: "#0284c7", tickets: "#f43f5e", ticketsNew: "#8b5cf6" };
 
 function MonthBarChart({ days, metric, onMetricChange, selectedDay, onSelect, monthLabel, salesMerged, month, year, onMonthChange }: {
   days: MonthDayStat[];
@@ -1037,7 +1042,7 @@ function MonthBarChart({ days, metric, onMetricChange, selectedDay, onSelect, mo
 
   const series = [
     { key: "office" as const, label: salesMerged ? "المبيعات" : "مبيعات المكتب", count: (d: MonthDayStat) => d.office, rev: (d: MonthDayStat) => d.officeRev },
-    ...(salesMerged ? [] : [{ key: "support" as const, label: "مبيعات الدعم", count: (d: MonthDayStat) => d.support, rev: (d: MonthDayStat) => d.supportRev }]),
+    ...(salesMerged ? [] : [{ key: "support" as const, label: "مبيعات الدعم", count: (d: MonthDayStat) => d.support, rev: (d: MonthDayStat) => d.supportRev }, { key: "q" as const, label: "مبيعات Q", count: (d: MonthDayStat) => d.q, rev: (d: MonthDayStat) => d.qRev }]),
     { key: "renewals" as const, label: "التجديدات", count: (d: MonthDayStat) => d.renewals, rev: (d: MonthDayStat) => d.renewalRev },
   ].map((x) => ({ ...x, get: (d: MonthDayStat) => (isRev ? x.rev(d) : x.count(d)) }));
   const salesTotal = (d: MonthDayStat) => series.reduce((s, x) => s + x.get(d), 0);
@@ -1502,11 +1507,11 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
         return d <= 0 ? "اليوم" : d === 1 ? "أمس" : `قبل ${d}ي`;
       };
 
-      const dealGroups = (type: "support" | "office", sourceLabel: string): StateGroup[] => {
+      const dealGroups = (type: SalesType, sourceLabel: string): StateGroup[] => {
         const items = recentStageDeals
           // ٧ أيام: نفس فلتر recentStageDeals (بالأيام)؛ ٢٤ ساعة: بالوقت الفعلي لآخر تفاعل.
           .filter(x => windowMs >= 7 * 86400000 || withinWindow(x.intel.lastActivityDate))
-          .filter(x => salesMerged ? type === "office" : type === "support" ? x.deal.sales_type === "support" : (x.deal.sales_type === "office" || !x.deal.sales_type));
+          .filter(x => salesMerged ? type === "office" : toSalesType(x.deal.sales_type) === type);
         const map = new Map<string, StateGroup>();
         for (const x of items) {
           const st = x.deal.stage;
@@ -1559,6 +1564,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
         { key: "support", label: "مبيعات الدعم", groups: dealGroups("support", "دعم") },
         { key: "renewals", label: "التجديدات", groups: renewalGroups() },
         { key: "office", label: "مبيعات المكتب", groups: dealGroups("office", "مكتب") },
+        { key: "q", label: "مبيعات Q", groups: dealGroups("q", "Q") },
         { key: "tickets", label: "تذاكر الدعم", groups: ticketGroups() },
       ];
     };
@@ -1730,6 +1736,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     // Split deals by sales_type
     const officeDeals = salesMerged ? deals : deals.filter(d => d.sales_type === "office" || !d.sales_type);
     const supportDeals = salesMerged ? [] : deals.filter(d => d.sales_type === "support");
+    const qDeals = salesMerged ? [] : deals.filter(d => d.sales_type === "q");
 
     // Helper: check if a YYYY-MM-DD string falls within [start, end] inclusive
     const inDayRange = (dateStr: string | undefined, start: string, end: string) =>
@@ -1761,21 +1768,24 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
 
       const office = officeDeals.filter(dealMatches);
       const support = supportDeals.filter(dealMatches);
+      const q = qDeals.filter(dealMatches);
       const rens = renewals.filter(renewalMatches);
       const tNew = tickets.filter(ticketCreatedInRange);
       const tResolved = tickets.filter(ticketResolvedInRange);
 
       const officeRev = office.reduce((s, d) => s + d.deal_value, 0);
       const supportRev = support.reduce((s, d) => s + d.deal_value, 0);
+      const qRev = q.reduce((s, d) => s + d.deal_value, 0);
       const renewalRev = rens.reduce((s, r) => s + r.plan_price, 0);
 
       return {
         office: office.length, officeRev,
         support: support.length, supportRev,
+        q: q.length, qRev,
         renewals: rens.length, renewalRev,
         ticketsNew: tNew.length,
         ticketsResolved: tResolved.length,
-        totalRev: officeRev + supportRev + renewalRev,
+        totalRev: officeRev + supportRev + qRev + renewalRev,
       };
     }
 
@@ -1796,11 +1806,12 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     // Monthly richer metrics (for the existing detailed section)
     const monthOffice = officeDeals.filter(d => d.month === selectedMonth && d.year === selectedYear);
     const monthSupport = supportDeals.filter(d => d.month === selectedMonth && d.year === selectedYear);
+    const monthQ = qDeals.filter(d => d.month === selectedMonth && d.year === selectedYear);
     const monthRenewals = renewals.filter(r => {
       const rd = new Date(r.renewal_date);
       return rd.getMonth() + 1 === selectedMonth && rd.getFullYear() === selectedYear;
     });
-    const pipeline = [...monthOffice, ...monthSupport].filter(d => d.stage !== "مكتملة" && d.stage !== "مرفوض مع سبب");
+    const pipeline = [...monthOffice, ...monthSupport, ...monthQ].filter(d => d.stage !== "مكتملة" && d.stage !== "مرفوض مع سبب");
     const pendingRenewals = monthRenewals.filter(r => r.status !== "مكتمل" && r.status !== "ملغي بسبب").length;
 
     return {
@@ -1809,12 +1820,14 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
       // Monthly (legacy fields — consumed by existing monthly section + AI)
       closedOffice: month.office, revenueOffice: month.officeRev,
       closedSupport: month.support, revenueSupport: month.supportRev,
+      closedQ: month.q, revenueQ: month.qRev,
       pipelineCount: pipeline.length,
       completedRenewals: month.renewals, renewalRevenue: month.renewalRev, pendingRenewals,
       totalRevenueMonth: month.totalRev,
       // Today (legacy fields kept for compatibility)
       todayOffice: today.office, todayOfficeRev: today.officeRev,
       todaySupport: today.support, todaySupportRev: today.supportRev,
+      todayQ: today.q, todayQRev: today.qRev,
       todayRenewals: today.renewals, todayRenewalRev: today.renewalRev,
       todayNew: 0,
       todayTotalRev: today.totalRev,
@@ -1851,11 +1864,12 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     // Sales reps (office + support, closed deals)
     const officeRepMap = new Map<string, { count: number; rev: number }>();
     const supportRepMap = new Map<string, { count: number; rev: number }>();
+    const qRepMap = new Map<string, { count: number; rev: number }>();
     for (const d of deals) {
       if (d.stage !== "مكتملة") continue;
       if (!matchDate(d.close_date || d.created_at)) continue;
       const name = d.assigned_rep_name?.trim() || "بلا مسؤول";
-      const target = (d.sales_type === "support" && !salesMerged) ? supportRepMap : officeRepMap;
+      const target = salesMerged ? officeRepMap : { office: officeRepMap, support: supportRepMap, q: qRepMap }[toSalesType(d.sales_type)];
       const cur = target.get(name) || { count: 0, rev: 0 };
       cur.count += 1; cur.rev += d.deal_value;
       target.set(name, cur);
@@ -1927,6 +1941,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
     return {
       office: officeRank as { top?: RankEntry; bottom?: RankEntry; total: number },
       support: supportRank as { top?: RankEntry; bottom?: RankEntry; total: number },
+      q: rankByCount(qRepMap) as { top?: RankEntry; bottom?: RankEntry; total: number },
       tickets: ticketRank,
       renewals: renewalRank as { top?: RankEntry; bottom?: RankEntry; total: number },
     };
@@ -1957,6 +1972,11 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
       inToday(d.close_date || d.created_at)
     ).length;
     if (!salesMerged && supportCount === 0) weak.push({ key: "support", label: "مبيعات الدعم", attendees: "فريق مبيعات الدعم", reason: "لا صفقات مغلقة اليوم" });
+
+    // Q: التنبيه يبدأ بعد أول صفقة للفريق
+    const qDeals = salesMerged ? [] : deals.filter(d => d.sales_type === "q");
+    if (qDeals.length > 0 && !qDeals.some(d => d.stage === "مكتملة" && inToday(d.close_date || d.created_at)))
+      weak.push({ key: "q", label: "مبيعات Q", attendees: "فريق مبيعات Q", reason: "لا صفقات مغلقة اليوم" });
 
     const resolvedCount = tickets.filter(t =>
       t.status === "محلول" && inToday(t.resolved_date || t.updated_at)
@@ -2149,7 +2169,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
           categories={compassCategories}
           repPhoneByName={repPhoneByName}
           todayStats={{
-            closed: briefingStats.todayOffice + briefingStats.todaySupport,
+            closed: briefingStats.todayOffice + briefingStats.todaySupport + briefingStats.todayQ,
             revenue: briefingStats.todayTotalRev,
             renewals: briefingStats.todayRenewals,
           }}
@@ -2206,7 +2226,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
               {(() => {
                 const s = briefingStats.day ?? briefingStats.periods[selectedPeriod];
                 return (
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <div className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${salesMerged ? "lg:grid-cols-6" : "lg:grid-cols-7"}`}>
                     <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center">
                       <TrendingUp className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
                       <p className="text-xl font-bold text-emerald-400">{s.office}</p>
@@ -2219,6 +2239,14 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
                       <p className="text-xl font-bold text-orange-400">{s.support}</p>
                       <p className="text-[12px] text-muted-foreground">مبيعات الدعم</p>
                       {s.supportRev > 0 && <p className="text-[12px] text-orange-400/70 mt-0.5">{formatMoneyFull(s.supportRev)}</p>}
+                    </div>
+                    )}
+                    {!salesMerged && (
+                    <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/20 text-center">
+                      <TrendingUp className="w-4 h-4 text-violet-400 mx-auto mb-1" />
+                      <p className="text-xl font-bold text-violet-400">{s.q}</p>
+                      <p className="text-[12px] text-muted-foreground">مبيعات Q</p>
+                      {s.qRev > 0 && <p className="text-[12px] text-violet-400/70 mt-0.5">{formatMoneyFull(s.qRev)}</p>}
                     </div>
                     )}
                     <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-center">
@@ -2253,7 +2281,7 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
                 <p className="text-[13px] font-bold text-muted-foreground mb-2 flex items-center gap-1.5">
                   <Users className="w-3 h-3" /> أفضل وأقل أداء ({selectedDay ? formatDayLabel(selectedDay) : selectedPeriod === "today" ? "اليوم" : selectedPeriod === "yesterday" ? "أمس" : selectedPeriod === "week" ? "الأسبوع" : "الشهر"})
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className={`grid grid-cols-1 md:grid-cols-2 gap-2.5 ${salesMerged ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
                   <PerformerCard
                     title={salesMerged ? "المبيعات" : "مبيعات المكتب"}
                     accent="emerald"
@@ -2266,6 +2294,14 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
                     accent="orange"
                     unit="صفقة"
                     data={performers.support}
+                  />
+                  )}
+                  {!salesMerged && (
+                  <PerformerCard
+                    title="مبيعات Q"
+                    accent="violet"
+                    unit="صفقة"
+                    data={performers.q}
                   />
                   )}
                   <PerformerCard
@@ -2353,6 +2389,20 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
                 </div>
                 <div className="p-2.5 rounded-xl bg-orange-500/[0.06] border border-orange-500/15 text-center">
                   <p className="text-lg font-bold text-orange-400">{formatMoneyFull(briefingStats.revenueSupport)}</p>
+                  <p className="text-[12px] text-muted-foreground">الإيرادات</p>
+                </div>
+              </div>
+              </>)}
+              {/* Q Sales — مخفي في نحجز (مدموجة مع المبيعات) */}
+              {!salesMerged && (<>
+              <p className="text-[12px] font-bold text-violet-400 mb-1.5">مبيعات Q</p>
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <div className="p-2.5 rounded-xl bg-violet-500/[0.06] border border-violet-500/15 text-center">
+                  <p className="text-lg font-bold text-violet-400">{briefingStats.closedQ}</p>
+                  <p className="text-[12px] text-muted-foreground">مكتملة</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-violet-500/[0.06] border border-violet-500/15 text-center">
+                  <p className="text-lg font-bold text-violet-400">{formatMoneyFull(briefingStats.revenueQ)}</p>
                   <p className="text-[12px] text-muted-foreground">الإيرادات</p>
                 </div>
               </div>

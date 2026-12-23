@@ -1,11 +1,15 @@
 // «مهام اليوم» — منطق مشترك (عميل + خادم). لا يستورد أي عميل Supabase.
 
-export type Department = "office" | "support" | "renewals";
-export const DEPARTMENTS: Department[] = ["office", "support", "renewals"];
-export const DEPT_LABEL: Record<Department, string> = { office: "مبيعات المكتب", support: "مبيعات الدعم", renewals: "التجديدات" };
-export const DEPT_PAGE: Record<Department, string> = { office: "/sales", support: "/support-sales", renewals: "/renewals" };
+import { hasQSales, type SalesType } from "@/lib/sales-types";
 
-export interface DeptMember { user_id: string; name: string; sales_type?: "office" | "support" }
+export type Department = SalesType | "renewals";
+export const DEPARTMENTS: Department[] = ["office", "support", "q", "renewals"];
+/** أقسام المنشأة: «مبيعات Q» لقائمة الطلبات فقط. */
+export const departmentsFor = (orgId?: string | null) => DEPARTMENTS.filter((d) => d !== "q" || hasQSales(orgId));
+export const DEPT_LABEL: Record<Department, string> = { office: "مبيعات المكتب", support: "مبيعات الدعم", q: "مبيعات Q", renewals: "التجديدات" };
+export const DEPT_PAGE: Record<Department, string> = { office: "/sales", support: "/support-sales", q: "/q-sales", renewals: "/renewals" };
+
+export interface DeptMember { user_id: string; name: string; sales_type?: SalesType }
 export type DeptMembers = Partial<Record<Department, DeptMember[]>>;
 
 export interface ActivityTargets { prospect: number; meetings: number }
@@ -24,6 +28,7 @@ export const DEFAULT_SETTINGS: DailySettings = {
   activity: {
     office: { prospect: 30, meetings: 2 },
     support: { prospect: 0, meetings: 1 },
+    q: { prospect: 0, meetings: 1 },
     renewals: { prospect: 0, meetings: 0 },
   },
   members: {},

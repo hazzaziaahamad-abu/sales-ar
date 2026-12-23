@@ -80,15 +80,16 @@ export default function AiSupervisorPage() {
 
   const load = useCallback(async () => {
     try {
-      const [t, office, support, ren, tasks] = await Promise.all([
+      const [t, office, support, qDeals, ren, tasks] = await Promise.all([
         fetchSupervisorTeams(),
         fetchDeals("office"),
         fetchDeals("support"),
+        fetchDeals("q"),
         fetchRenewals(),
         fetchEmployeeTasks(),
       ]);
       setTeams(t);
-      setDeals([...office, ...support]);
+      setDeals([...office, ...support, ...qDeals]);
       setRenewals(ren);
       setCallTasks(tasks.filter((x) => x.task_type === "call"));
     } catch (e) {

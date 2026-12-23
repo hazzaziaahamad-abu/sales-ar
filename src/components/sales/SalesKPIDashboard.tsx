@@ -71,7 +71,7 @@ function getDateRange(period: string): Date | null {
   return null;
 }
 
-export default function SalesKPIDashboard({ deals: externalDeals, merged = false }: { deals?: Deal[]; merged?: boolean }) {
+export default function SalesKPIDashboard({ deals: externalDeals, title = "KPI مبيعات الدعم" }: { deals?: Deal[]; title?: string }) {
   const [deals, setDeals] = useState<DealWithStages[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -170,7 +170,7 @@ export default function SalesKPIDashboard({ deals: externalDeals, merged = false
             <BarChart2 className="w-4 h-4 text-orange-400" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-foreground">{merged ? "KPI المبيعات" : "KPI مبيعات الدعم"}</h2>
+            <h2 className="text-lg font-bold text-foreground">{title}</h2>
             <p className="text-xs text-muted-foreground">تتبع مراحل البيع ونسب الكريديت — مرتبط بالصفقات مباشرة</p>
           </div>
         </div>

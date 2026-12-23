@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { submitPendingDeal } from "@/lib/supabase/db";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { SOURCES, PLANS } from "@/lib/utils/constants";
+import { type SalesType } from "@/lib/sales-types";
 
 const SUBMIT_STAGES = [
   { key: "قيد التواصل", label: "قيد التواصل", color: "emerald" },
@@ -31,7 +32,7 @@ export default function SubmitDealPage() {
     assigned_rep_name: "",
     notes: "",
     submitter_name: "",
-    sales_type: "office" as "office" | "support",
+    sales_type: "office" as SalesType,
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -130,6 +131,17 @@ export default function SubmitDealPage() {
                 }`}
               >
                 مبيعات الدعم
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, sales_type: "q" })}
+                className={`flex-1 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                  form.sales_type === "q"
+                    ? "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30"
+                    : "bg-white/[0.04] text-gray-400 hover:bg-white/[0.07]"
+                }`}
+              >
+                مبيعات Q
               </button>
             </div>
           </div>

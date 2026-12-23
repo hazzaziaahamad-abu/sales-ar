@@ -49,6 +49,19 @@ export function isWaConfigured(): boolean {
   return Boolean(WA_API_URL && WA_API_KEY);
 }
 
+/** أرقام واتساب إضافية لنفس المنظمة: «مبيعات Q» لها رقم مستقل عن الرقم الأساسي. */
+export type WaChannel = "main" | "q";
+const Q_SUFFIX = "-q";
+
+export function toWaChannel(raw: unknown): WaChannel {
+  return raw === "q" ? "q" : "main";
+}
+
+/** مفتاح الجلسة: يُمرَّر بدل orgId لكل دوال هذا الملف. الرقم الأساسي = orgId نفسه (بدون تغيير). */
+export function waSessionKey(orgId: string, channel: WaChannel = "main"): string {
+  return channel === "q" ? `${orgId}${Q_SUFFIX}` : orgId;
+}
+
 /** Deterministic gateway session name for an organization. */
 export function sessionNameForOrg(orgId: string): string {
   const safe = String(orgId).toLowerCase().replace(/[^a-z0-9-]/g, "");
@@ -58,7 +71,8 @@ export function sessionNameForOrg(orgId: string): string {
 /** Extract the org id from a `dash-org-<orgId>` session name, or null. */
 export function orgIdFromSessionName(name: string | undefined | null): string | null {
   if (!name || !name.startsWith(SESSION_PREFIX)) return null;
-  return name.slice(SESSION_PREFIX.length) || null;
+  const key = name.slice(SESSION_PREFIX.length);
+  return (key.endsWith(Q_SUFFIX) ? key.slice(0, -Q_SUFFIX.length) : key) || null;
 }
 
 /** True for any status meaning the number is paired & online. */

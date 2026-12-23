@@ -56,6 +56,7 @@ import {
   Hourglass,
 } from "lucide-react";
 import type { EmployeeTask } from "@/types";
+import { SALES_TYPES, SALES_TYPE_LABEL, type SalesType } from "@/lib/sales-types";
 
 /* ─── Motivational Quotes ─── */
 const MOTIVATIONAL_QUOTES = [
@@ -177,7 +178,7 @@ const EMPTY_CLIENT_FORM = {
   plan: "",
   stage: "قيد التواصل",
   notes: "",
-  sales_type: "office" as "office" | "support",
+  sales_type: "office" as SalesType,
 };
 
 type PageTab = "my-tasks" | "overview" | "settings";
@@ -464,7 +465,7 @@ export default function MyTasksPage() {
     try {
       const created = await createEmployeeTask({
         title: `${clientForm.stage} — ${clientForm.client_name}`,
-        description: `${clientForm.sales_type === "office" ? (salesMerged ? "المبيعات" : "مبيعات المكتب") : "مبيعات الدعم"} | المصدر: ${clientForm.source}${clientForm.plan ? ` | الباقة: ${clientForm.plan}` : ""}${clientForm.deal_value ? ` | القيمة: ${clientForm.deal_value} ر.س` : ""}`,
+        description: `${clientForm.sales_type === "office" && salesMerged ? "المبيعات" : SALES_TYPE_LABEL[clientForm.sales_type]} | المصدر: ${clientForm.source}${clientForm.plan ? ` | الباقة: ${clientForm.plan}` : ""}${clientForm.deal_value ? ` | القيمة: ${clientForm.deal_value} ر.س` : ""}`,
         task_type: "followup",
         priority: "medium",
         status: "in_progress",
@@ -518,7 +519,7 @@ export default function MyTasksPage() {
     try {
       const orgId = getOrgId();
       const desc = task.description || "";
-      const isSupport = desc.includes("مبيعات الدعم");
+      const salesType = SALES_TYPES.find((t) => desc.startsWith(SALES_TYPE_LABEL[t])) ?? (desc.includes(SALES_TYPE_LABEL.support) ? "support" : "office");
       // Parse deal value, source, plan, stage from description
       const valueMatch = desc.match(/القيمة:\s*([\d.]+)/);
       const sourceMatch = desc.match(/المصدر:\s*([^|]+)/);
@@ -526,7 +527,7 @@ export default function MyTasksPage() {
       const stageMatch = task.title?.match(/^(.+?)\s*—/);
       await submitPendingDeal(orgId, {
         org_id: orgId,
-        sales_type: isSupport ? "support" : "office",
+        sales_type: salesType,
         client_name: task.client_name || task.title,
         client_phone: task.client_phone || undefined,
         deal_value: valueMatch ? parseFloat(valueMatch[1]) : 0,
@@ -1424,6 +1425,17 @@ export default function MyTasksPage() {
                     }`}
                   >
                     مبيعات الدعم
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClientForm(f => ({ ...f, sales_type: "q" }))}
+                    className={`flex-1 py-2.5 rounded-[14px] text-sm font-medium transition-all ${
+                      clientForm.sales_type === "q"
+                        ? "bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/30"
+                        : "bg-white/[0.04] text-gray-400 hover:bg-white/[0.07]"
+                    }`}
+                  >
+                    مبيعات Q
                   </button>
                 </div>
               </div>

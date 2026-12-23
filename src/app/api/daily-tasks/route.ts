@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendPushToUser } from "@/lib/push";
 import { getDailyAccess, loadSettings, loadBaselines, managerIds, prospectCountToday, reviewKey, saveSetting, type DailyReview } from "@/lib/daily-tasks/server";
 import {
-  OUTCOMES, countOutcomes, departmentsOf, minutesBetween, monthWorkdays, riyadhDate, riyadhPeriod,
+  DEPARTMENTS, OUTCOMES, countOutcomes, departmentsOf, minutesBetween, monthWorkdays, riyadhDate, riyadhPeriod,
   type DailyPlan, type DailyReport, type Department, type ExtraTask, type PlanActivity, type PlanPriority,
 } from "@/lib/daily-tasks/shared";
 
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
     const entityType = body.entity_type === "renewal" ? "renewal" : body.entity_type === "deal" ? "deal" : null;
     const id = typeof body.entity_id === "string" && /^[0-9a-f-]{36}$/.test(body.entity_id) ? body.entity_id : null;
     if (!def || !entityType || !id) return NextResponse.json({ error: "بيانات النتيجة غير مكتملة" }, { status: 400 });
-    const dept = (["office", "support", "renewals"] as const).find((d) => d === body.department) ?? null;
+    const dept = DEPARTMENTS.find((d) => d === body.department) ?? null;
     const nextAt = typeof body.next_action_at === "string" && !Number.isNaN(Date.parse(body.next_action_at)) ? body.next_action_at : null;
     const { data, error } = await supabaseAdmin.from("sales_activities").insert({
       org_id: access.orgId,

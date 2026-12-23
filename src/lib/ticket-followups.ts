@@ -13,7 +13,7 @@ export const ENABLED_ORG_IDS = new Set(["00000000-0000-0000-0000-000000000001"])
 const STALE_MS = STALE_HOURS * 3_600_000;
 
 export type FollowupSource = "support" | "work" | "deal" | "renewal";
-export type FollowupCategory = "ticket" | "work" | "office_sales" | "support_sales" | "renewal";
+export type FollowupCategory = "ticket" | "work" | "office_sales" | "support_sales" | "q_sales" | "renewal";
 export type FollowupStatus = "pending" | "approved" | "sending" | "sent" | "rejected" | "skipped";
 
 export interface TicketFollowup {
@@ -113,6 +113,7 @@ const WINDOWS: Record<FollowupCategory, SendWindow> = {
   work:          { start: H(7, 40), end: H(15, 5), breaks: [[H(11, 55), H(12, 40)]] },
   office_sales:  { start: H(9),     end: H(16, 55), breaks: [[H(11, 55), H(12, 40)]] }, // ٩ ص – ٥ م
   support_sales: { start: H(13),    end: H(21, 55), breaks: [] },                      // ١ ظ – ١٠ م
+  q_sales:       { start: H(9),     end: H(16, 55), breaks: [[H(11, 55), H(12, 40)]] }, // مثل المكتب
   renewal:       { start: H(13),    end: H(21, 55), breaks: [] },                      // ١ ظ – ١٠ م
 };
 const windowMinutes = (w: SendWindow) => w.end - w.start - w.breaks.reduce((s, [a, b]) => s + (b - a), 0);

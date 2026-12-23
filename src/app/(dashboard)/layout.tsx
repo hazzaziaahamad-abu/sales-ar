@@ -53,6 +53,7 @@ import { EveningPlanPrompt } from "@/components/focus/evening-plan";
 import { WorkDayWatcher, WorkHoursBanner } from "@/components/work/work-day";
 import { PushRefresher } from "@/components/push/push-card";
 import { isFocusActive, useFocusActive } from "@/lib/focus-session";
+import { SALES_TYPE_PAGE, toSalesType } from "@/lib/sales-types";
 
 // daily-tasks: الصفحة نفسها تتحقق أن المستخدم مدير (السوبر أدمن أو مدراء المتابعة اليومية)
 // my-day: صفحة كل موظف («يومي») — تعرض بياناته هو فقط
@@ -121,6 +122,7 @@ const PAGE_SLUG_MAP: Record<string, string> = {
 const FOLLOWUP_BANNER_PATHS = new Set<string>([
   "/sales",
   "/support-sales",
+  "/q-sales",
   "/support",
   "/renewals",
   "/renewal-boost",
@@ -696,7 +698,7 @@ function LiveNotifSubscriptions({ onLoad }: { onLoad: (n: AppNotification[]) => 
             message: closed
               ? `🎉 صفقة "${d.client_name}" أُغلقت بقيمة ${d.deal_value.toLocaleString()} ر.س`
               : `صفقة "${d.client_name}" انتقلت إلى مرحلة "${d.stage}"`,
-            section: d.sales_type === "support" ? "support-sales" : "sales",
+            section: SALES_TYPE_PAGE[toSalesType(d.sales_type)].slice(1),
             timestamp: new Date().toISOString(),
             isRead: false,
             metadata: { entityId: d.id, entityName: d.client_name },
@@ -718,7 +720,7 @@ function LiveNotifSubscriptions({ onLoad }: { onLoad: (n: AppNotification[]) => 
             type: "crud_action",
             icon: "💼",
             message: `صفقة جديدة أُسندت إليك: "${d.client_name}"${d.plan ? ` — ${d.plan}` : ""}`,
-            section: d.sales_type === "support" ? "support-sales" : "sales",
+            section: SALES_TYPE_PAGE[toSalesType(d.sales_type)].slice(1),
             timestamp: d.created_at,
             isRead: false,
             metadata: { entityId: d.id, entityName: d.client_name },

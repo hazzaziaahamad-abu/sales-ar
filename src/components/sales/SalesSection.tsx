@@ -95,6 +95,7 @@ import {
   PhoneOff,
 } from "lucide-react";
 import MeetingPlanButton from "@/components/sales/MeetingPlanButton";
+import { SALES_TYPE_LABEL, SALES_TYPE_PREFIX, SALES_TYPE_SHORT, salesPagePath, toSalesType, type SalesType } from "@/lib/sales-types";
 
 /* ─── Deal health score ─── */
 function getDealHealthScore(deal: { stage: string; updated_at: string; deal_date?: string | null; last_contact?: string | null; created_at: string }): { icon: string; label: string; color: string } {
@@ -179,7 +180,7 @@ function sinceLabel(date: string): string {
 
 /** وسم التكرار: وين الصفقة الثانية ومن متى مسجلة — «مكرر في مبيعات المكتب منذ 5 أيام» */
 function duplicateLabel(d: DealPhoneRow): string {
-  const place = d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب";
+  const place = SALES_TYPE_LABEL[toSalesType(d.sales_type)];
   return `مكرر في ${place} ${sinceLabel(d.deal_date || d.created_at)}`.trim();
 }
 
@@ -252,7 +253,7 @@ const LOSS_REASONS = [
 ];
 
 export interface SalesPageProps {
-  salesType: "office" | "support";
+  salesType: SalesType;
 }
 
 
@@ -303,9 +304,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const { activeOrgId: orgId, user: authUser } = useAuth();
   // نحجز: «مبيعات الدعم» مدموجة هنا — صفحة واحدة باسم «المبيعات» وفيها ميزات الدعم (KPI)
   const mergedSales = isOffice && isSupportSalesMerged(orgId);
-  const pageTitle = mergedSales ? "المبيعات" : isOffice ? "مبيعات المكتب" : "مبيعات الدعم";
-  const pageDesc = mergedSales ? "متابعة المبيعات وخط الأنابيب" : isOffice ? "متابعة مبيعات المكتب وخط الأنابيب" : "متابعة مبيعات الدعم وخط الأنابيب";
-  const clientCodePrefix = isOffice ? "S" : "D";
+  const pageTitle = mergedSales ? "المبيعات" : SALES_TYPE_LABEL[salesType];
+  const pageDesc = mergedSales ? "متابعة المبيعات وخط الأنابيب" : `متابعة ${pageTitle} وخط الأنابيب`;
+  const clientCodePrefix = SALES_TYPE_PREFIX[salesType];
   const isAdmin = authUser?.isSuperAdmin || authUser?.roleName === "مدير" || authUser?.roleName === "admin";
   // المبالغ المجمّعة: الموظف يشوف آخر 3 شهور فقط (عدد الصفقات يبقى كامل)
   const isSuperAdminUser = !!authUser?.isSuperAdmin;
@@ -637,7 +638,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `تقرير-${isOffice ? "مبيعات-مكتب" : "مبيعات-دعم"}-يومي-${todayLocal()}.txt`;
+    a.download = `تقرير-مبيعات-${SALES_TYPE_SHORT[salesType]}-يومي-${todayLocal()}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -1324,8 +1325,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
 
   /** رابط فتح الصفقة في قسمها (المكتب/الدعم) */
   const dealHref = useCallback((d: DealPhoneRow) => {
-    const path = d.sales_type === "support" && !isSupportSalesMerged(orgId) ? "/support-sales" : "/sales";
-    return `${path}?deal=${d.id}`;
+    return `${salesPagePath(d.sales_type, orgId)}?deal=${d.id}`;
   }, [orgId]);
 
   function openDuplicateDeal() {
@@ -1483,7 +1483,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
               repName: form.assigned_rep_name || author,
               clientName: form.client_name,
               value: form.deal_value,
-              type: salesType === "support" ? "support" : "office",
+              type: salesType,
             });
             const msg = CLOSE_MSGS[Math.floor(Math.random() * CLOSE_MSGS.length)];
             setCloseBanner({ name: form.client_name, value: form.deal_value, msg });
@@ -1534,7 +1534,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
             repName: form.assigned_rep_name || authUser?.name || "أحد الفريق",
             clientName: form.client_name,
             value: form.deal_value,
-            type: salesType === "support" ? "support" : "office",
+            type: salesType,
           });
           const msg = CLOSE_MSGS[Math.floor(Math.random() * CLOSE_MSGS.length)];
           setCloseBanner({ name: form.client_name, value: form.deal_value, msg });
@@ -1608,8 +1608,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
       {/* ─── Page Header ─── */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${isOffice ? "bg-cyan-dim" : "bg-orange-500/15"}`}>
-            <TrendingUp className={`w-4 h-4 ${isOffice ? "text-cyan" : "text-orange-400"}`} />
+          <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${isOffice ? "bg-cyan-dim" : salesType === "q" ? "bg-violet-500/15" : "bg-orange-500/15"}`}>
+            <TrendingUp className={`w-4 h-4 ${isOffice ? "text-cyan" : salesType === "q" ? "text-violet-400" : "text-orange-400"}`} />
           </div>
           <div>
             <h1 className="text-lg font-bold text-foreground">{pageTitle}</h1>
@@ -3394,7 +3394,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
         <TabsList className="bg-card border border-border">
           <TabsTrigger value="kpis">مؤشرات المبيعات</TabsTrigger>
           <TabsTrigger value="kpis-full">مؤشرات الأداء KPIs</TabsTrigger>
-          {(!isOffice || mergedSales) && <TabsTrigger value="sales-kpi">{mergedSales ? "KPI المبيعات" : "KPI مبيعات الدعم"}</TabsTrigger>}
+          {(!isOffice || mergedSales) && <TabsTrigger value="sales-kpi">{`KPI ${pageTitle}`}</TabsTrigger>}
           <TabsTrigger value="renewals">التجديدات</TabsTrigger>
           <TabsTrigger value="satisfaction">رضا العملاء</TabsTrigger>
         </TabsList>
@@ -3610,7 +3610,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
         {/* Tab: KPI مبيعات الدعم — support only (+ المبيعات المدموجة في نحجز) */}
         {(!isOffice || mergedSales) && (
           <TabsContent value="sales-kpi" className="space-y-6">
-            <SalesKPIDashboard deals={withVisibleAmounts(deals)} merged={mergedSales} />
+            <SalesKPIDashboard deals={withVisibleAmounts(deals)} title={`KPI ${pageTitle}`} />
           </TabsContent>
         )}
       </Tabs>
@@ -3666,7 +3666,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                           </Link>
                           {" "}{d.client_name}
                           {" — "}
-                          {d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب"}
+                          {SALES_TYPE_LABEL[toSalesType(d.sales_type)]}
                           {d.stage ? ` · ${d.stage}` : ""}
                           {d.assigned_rep_name ? ` · ${d.assigned_rep_name}` : ""}
                           {d.deal_date ? ` · ${formatDate(d.deal_date)}` : ""}
@@ -4013,7 +4013,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
                 </Link>
                 <span>{d.client_name}</span>
                 <span className="text-xs text-muted-foreground">
-                  {d.sales_type === "support" ? "مبيعات الدعم" : "مبيعات المكتب"}
+                  {SALES_TYPE_LABEL[toSalesType(d.sales_type)]}
                   {d.stage ? ` · ${d.stage}` : ""}
                   {d.assigned_rep_name ? ` · ${d.assigned_rep_name}` : ""}
                   {d.deal_date ? ` · ${formatDate(d.deal_date)}` : ""}

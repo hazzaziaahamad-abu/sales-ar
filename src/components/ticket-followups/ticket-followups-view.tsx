@@ -26,9 +26,9 @@ interface Followup {
   stage?: string | null;
 }
 
-type Category = "ticket" | "work" | "office_sales" | "support_sales" | "renewal";
+type Category = "ticket" | "work" | "office_sales" | "support_sales" | "q_sales" | "renewal";
 const CATEGORY_LABEL: Record<Category, string> = {
-  ticket: "تذاكر الدعم", work: "الطلبات والتطويرات", office_sales: "مبيعات المكتب", support_sales: "مبيعات الدعم", renewal: "التجديدات",
+  ticket: "تذاكر الدعم", work: "الطلبات والتطويرات", office_sales: "مبيعات المكتب", support_sales: "مبيعات الدعم", q_sales: "مبيعات Q", renewal: "التجديدات",
 };
 const CATEGORIES = Object.keys(CATEGORY_LABEL) as Category[];
 const catOf = (f: Followup): Category => f.category ?? (f.source === "support" ? "ticket" : f.source === "deal" ? "office_sales" : f.source);

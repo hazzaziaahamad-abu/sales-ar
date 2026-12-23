@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteOrgSession, isWaConfigured } from "@/lib/wa/client";
+import { deleteOrgSession, isWaConfigured, toWaChannel, waSessionKey } from "@/lib/wa/client";
 import { requireUser } from "../_auth";
 
 /**
@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { orgId } = await req.json().catch(() => ({}));
+  const { orgId, channel } = await req.json().catch(() => ({}));
   if (!orgId) return NextResponse.json({ error: "orgId is required" }, { status: 400 });
 
   if (!isWaConfigured()) {
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const ok = await deleteOrgSession(String(orgId));
+    const ok = await deleteOrgSession(waSessionKey(String(orgId), toWaChannel(channel)));
     return NextResponse.json({ ok });
   } catch (err) {
     return NextResponse.json(
