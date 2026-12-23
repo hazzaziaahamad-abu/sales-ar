@@ -32,7 +32,8 @@ function saveSeen(uid: string, seen: Set<string>) {
  * إعلان للفريق كله: لما موظف يخلّص كل تذكيراته، يطلع للباقين احتفال باسمه.
  * مباشر للمتصلين (Realtime)، ومن كان غايب يشوفه أول ما يفتح النظام.
  */
-export function TeamCelebrationToast() {
+/** catchUp=false: المباشر فقط، بدون عرض الفائت عند فتح اللوحة */
+export function TeamCelebrationToast({ catchUp = true }: { catchUp?: boolean }) {
   const { user, activeOrgId } = useAuth();
   const [queue, setQueue] = useState<CelebrationRow[]>([]);
   const current = queue[0] ?? null;
@@ -52,7 +53,7 @@ export function TeamCelebrationToast() {
     seen.current = loadSeen(user.id);
     let alive = true;
 
-    fetchTodayCelebrations()
+    if (catchUp) fetchTodayCelebrations()
       .then((rows) => {
         if (!alive) return;
         const recent = rows.filter((r) => Date.now() - new Date(r.created_at).getTime() < CATCH_UP_MS);
@@ -75,7 +76,7 @@ export function TeamCelebrationToast() {
       alive = false;
       supabase.removeChannel(channel);
     };
-  }, [user, activeOrgId, enqueue]);
+  }, [user, activeOrgId, enqueue, catchUp]);
 
   // كل احتفال يبقى ٧ ثواني ثم اللي بعده
   useEffect(() => {
