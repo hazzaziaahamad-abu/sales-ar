@@ -6,6 +6,7 @@ import { Bell, RefreshCw, Menu, CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTopbarControls, type TimeFilter } from "@/components/layout/topbar-context";
 import { MONTHS_AR } from "@/lib/utils/constants";
+import { SectionTabs } from "@/components/layout/section-tabs";
 import { OwnerStatusPill } from "@/components/health/owner-watchers";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -197,6 +198,9 @@ export function Topbar({ unreadCount = 0, onBellClick, onMenuClick }: TopbarProp
           </Button>
         </div>
       </div>
+
+      {/* تنقّل سريع بين أقسام المبيعات والدعم والتجديدات */}
+      <SectionTabs />
 
       {/* Mobile time filters — visible only on mobile */}
       {showPeriod && <div className="sm:hidden flex items-center gap-1 rounded-2xl glass-surface p-1.5 overflow-x-auto scrollbar-hide">
