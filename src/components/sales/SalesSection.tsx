@@ -66,6 +66,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  ArrowLeftRight,
   CheckCircle,
   Clock,
   Settings,
@@ -95,7 +96,8 @@ import {
   PhoneOff,
 } from "lucide-react";
 import MeetingPlanButton from "@/components/sales/MeetingPlanButton";
-import { SALES_TYPE_LABEL, SALES_TYPE_PREFIX, SALES_TYPE_SHORT, salesPagePath, toSalesType, type SalesType } from "@/lib/sales-types";
+import { TransferDealDialog } from "@/components/sales/TransferDealDialog";
+import { hasQSales, SALES_TYPE_LABEL, SALES_TYPE_PREFIX, SALES_TYPE_SHORT, salesPagePath, toSalesType, type SalesType } from "@/lib/sales-types";
 
 /* ─── Deal health score ─── */
 function getDealHealthScore(deal: { stage: string; updated_at: string; deal_date?: string | null; last_contact?: string | null; created_at: string }): { icon: string; label: string; color: string } {
@@ -301,7 +303,7 @@ function starPeriodBounds(filter: string, from?: string, to?: string): [Date, Da
 
 export function SalesSection({ salesType }: SalesPageProps) {
   const isOffice = salesType === "office";
-  const { activeOrgId: orgId, user: authUser } = useAuth();
+  const { activeOrgId: orgId, user: authUser, isImpersonating } = useAuth();
   // نحجز: «مبيعات الدعم» مدموجة هنا — صفحة واحدة باسم «المبيعات» وفيها ميزات الدعم (KPI)
   const mergedSales = isOffice && isSupportSalesMerged(orgId);
   const pageTitle = mergedSales ? "المبيعات" : SALES_TYPE_LABEL[salesType];
@@ -353,6 +355,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
 
   /* delete confirmation */
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [transferDeal, setTransferDeal] = useState<Deal | null>(null);
+  // النقل بين الأقسام: للمدير فقط، وحيث الأقسام منفصلة (قائمة الطلبات)
+  const canTransfer = isAdmin && !isImpersonating && hasQSales(orgId);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   /* team performance period filter */
@@ -2669,6 +2674,18 @@ export function SalesSection({ salesType }: SalesPageProps) {
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
+                      {canTransfer && (
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          onClick={() => setTransferDeal(deal)}
+                          title="نقل لقسم آخر"
+                          aria-label="نقل لقسم آخر"
+                          className="text-violet-400 hover:text-violet-300 hover:bg-violet-500/10"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
                       <Button
                         variant="destructive"
                         size="icon-xs"
@@ -4031,6 +4048,19 @@ export function SalesSection({ salesType }: SalesPageProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ─── نقل المبيعة لقسم آخر (المدير فقط) ─── */}
+      {canTransfer && transferDeal && (
+        <TransferDealDialog
+          key={transferDeal.id}
+          deal={transferDeal}
+          onClose={() => setTransferDeal(null)}
+          onTransferred={(moved) => {
+            setDeals((prev) => prev.filter((d) => d.id !== moved.id));
+            setAllDealPhones((prev) => prev?.map((d) => (d.id === moved.id ? { ...d, sales_type: moved.sales_type, client_code: moved.client_code } : d)) ?? prev);
+          }}
+        />
+      )}
 
       {/* ─── Delete Confirmation Dialog ─── */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
