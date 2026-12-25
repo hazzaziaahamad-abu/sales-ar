@@ -45,7 +45,7 @@ export function TransferDealDialog({ deal, onClose, onTransferred }: Props) {
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
+        <DialogHeader className="pr-8">
           <DialogTitle>{moved ? "تم نقل المبيعة" : "نقل المبيعة لقسم آخر"}</DialogTitle>
           <DialogDescription>
             {moved
