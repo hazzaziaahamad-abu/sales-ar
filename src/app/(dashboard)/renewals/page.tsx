@@ -104,6 +104,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { type SalesType } from "@/lib/sales-types";
+import { NotRenewedList } from "@/components/renewals/NotRenewedList";
 
 /* ─── Permanently closed cancel reasons — excluded from main list ─── */
 const CLOSED_FOREVER_REASONS = new Set(["اغلاق المحل", "مو حاب يجدد بدون سبب", "الادارة رفضت"]);
@@ -220,7 +221,7 @@ function getPlanRecommendation(planName: string): { text: string; color: string;
 }
 
 export default function RenewalsPage() {
-  const { activeOrgId: orgId, user: authUser } = useAuth();
+  const { activeOrgId: orgId, user: authUser, isImpersonating } = useAuth();
   // المبالغ المجمّعة: الموظف يشوف آخر 3 شهور فقط (العدد كامل)
   const isSuperAdminUser = !!authUser?.isSuperAdmin;
   const moneyCutoff = useMemo(() => revenueCutoff({ isSuperAdmin: isSuperAdminUser }), [isSuperAdminUser]);
@@ -457,9 +458,9 @@ export default function RenewalsPage() {
         return rd.getMonth() === monthFilter;
       });
 
-  // Separate closed-forever from active renewals
+  // Separate closed-forever from active renewals (والمنقول للمبيعات يُتابع هناك، ويبقى في الإحصائيات)
   const closedForeverRenewals = monthFilteredRenewals.filter(isClosedForever);
-  const monthRenewals = monthFilteredRenewals.filter((r) => !isClosedForever(r));
+  const monthRenewals = monthFilteredRenewals.filter((r) => !isClosedForever(r) && !r.sales_deal_id);
 
   /* card filter */
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -1280,6 +1281,20 @@ export default function RenewalsPage() {
           );
         })}
       </div>
+
+      {/* ─── لم يجدد إلى الآن (آخر 12 شهراً) ─── */}
+      {!loading && (
+        <NotRenewedList
+          key={orgId}
+          renewals={typedRenewals}
+          orgId={orgId}
+          canTransfer={!!isAdmin && !isImpersonating}
+          onOpenProfile={(r) => { setProfileQuery(r.customer_phone || r.customer_name); setProfileNoteId(undefined); setProfileOpen(true); }}
+          onEdit={openEditModal}
+          onNotesChanged={reloadLatestNotes}
+          onTransferred={(moved) => setRenewals((prev) => prev.map((r) => (moved[r.id] ? { ...r, sales_deal_id: moved[r.id] } : r)))}
+        />
+      )}
 
       {/* ─── Daily Focus Boxes ─── */}
       {!loading && (
@@ -2720,7 +2735,7 @@ export default function RenewalsPage() {
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         const activeStatuses = new Set(["مجدول", "مجدول تجديد", "جاري المتابعة", "انتظار الدفع", "مؤجل مؤقتاً", "تواصل وقت آخر", "متردد"]);
-        const activeRenewals = (repFilter ? renewals.filter(r => r.assigned_rep === repFilter) : renewals)
+        const activeRenewals = (repFilter ? renewals.filter(r => r.assigned_rep === repFilter) : renewals).filter(r => !r.sales_deal_id)
           .filter(r => activeStatuses.has(r.status));
 
         const overdue = activeRenewals

@@ -210,6 +210,8 @@ export interface Renewal {
   notes?: string;
   sales_type?: SalesType;
   collection_status?: "محصّل" | "معلق" | "متأخر";
+  /** المبيعة التي نُقل إليها العميل من «لم يجدد إلى الآن» */
+  sales_deal_id?: string | null;
   created_at: string;
   updated_at: string;
 }
