@@ -12,26 +12,12 @@ import {
 } from "lucide-react";
 import { waLink } from "@/components/offer/OfferCta";
 import BackToPlatform from "@/components/offer/BackToPlatform";
+import MeetingChat, { type ChatAction } from "@/components/offer/MeetingChat";
+import { MENU_CALC, MENU_TIERS, type CalcField, type Tier } from "@/lib/sales/meeting-plan-tiers";
 
 /* ──────────────────────────── بيانات المنتجين ──────────────────────────── */
 
 type ProductKey = "menu" | "nahjez";
-
-type Tier = {
-  name: string;
-  price: number;        // السعر المعروض
-  period: string;
-  yearly: number;       // التكلفة السنوية (لحساب العائد)
-  note: string;
-  features: string[];
-  highlight?: boolean;
-  badge?: string;
-  loyalty: boolean;     // هل تشمل الولاء والهدايا
-  question?: string;    // سؤال الاحتياج في قسم «النظام»
-  points?: string[];    // نقاط الباقة تحت السؤال (الافتراضي: features)
-};
-
-type CalcField = { key: string; label: string; min: number; max: number; step: number; def: number; unit: string };
 
 type Product = {
   key: ProductKey;
@@ -76,20 +62,7 @@ const PRODUCTS: Record<ProductKey, Product> = {
       { icon: Bike, title: "توحيد طلبات التوصيل", text: "هنقرستيشن وجاهز وكيتا داخل كاشيرك بتقرير واحد." },
       { icon: Gift, title: "بطاقات الهدايا والولاء", text: "عميلك يرجع لك عشان الختم القادم — ولاء بلا إعلانات." },
     ],
-    tiers: [
-      { name: "الأساسية", price: 349, period: "ريال/سنة", yearly: 349, note: "منيو رقمي كامل", loyalty: false, question: "تحتاج منيو فقط برابط وباركود، مع إضافة كل منتجاتك بتفاصيلها والاشتراطات؟",
-        points: ["منيو إلكتروني برابط خاص وباركود للطاولات", "إضافة كل المنتجات بالصور والأسعار والأوصاف", "السعرات الحرارية والمكوّنات حسب الاشتراطات", "تعديل فوري للأسعار والأصناف بلا تكلفة طباعة"],
-        features: ["منيو رقمي بكل التفاصيل", "صور وسعرات ومكوّنات", "تحديث فوري بلا طباعة"] },
-      { name: "VIP", price: 879, period: "ريال/سنة", yearly: 879, note: "طلب ودفع أونلاين + بطاقات ونقاط الولاء", loyalty: true, question: "تبغى عميلك يطلب ويدفع أونلاين، ويرجع لك من نفسه ببطاقات ونقاط الولاء؟",
-        points: ["كل مزايا الأساسية", "طلب ودفع إلكتروني وطرق استلام", "الطلب والدفع من الطاولة", "الحجوزات ونظام الدور", "بطاقات ولاء رقمية في محفظة آبل وقوقل", "نقاط الولاء", "بطاقات الهدايا", "عدة فروع + دومين خاص + ربط البيكسل للإعلانات"],
-        highlight: true, badge: "الموصى بها", features: ["منيو رقمي كامل", "طلب ودفع إلكتروني", "الطلب من الطاولة", "الحجوزات والدور", "بطاقات الولاء ونقاط الولاء", "بطاقات الهدايا", "الفروع والدومين والبيكسل"] },
-      { name: "VIP بلس", price: 1079, period: "ريال/سنة", yearly: 1079, note: "جميع مزايا VIP بالإضافة إلى فودكس", loyalty: true, question: "عندك فودكس وتبغى المنيو والطلبات مربوطة معه مباشرة؟",
-        points: ["جميع مزايا VIP", "بالإضافة إلى مزامنة فودكس Foodics لفرع واحد", "كل فرع إضافي لفودكس ٣٣٠ ريال"],
-        features: ["جميع مزايا VIP", "بالإضافة إلى فودكس Foodics لفرع واحد", "كل فرع إضافي لفودكس ٣٣٠ ريال"] },
-      { name: "الكاشير", price: 1349, period: "ريال/سنة", yearly: 1349, note: "نظام فقط بدون أجهزة · فرع واحد", loyalty: false, question: "تحتاج نظام كاشير متكامل لفرعك يجمع كل طلباتك في شاشة واحدة؟",
-        points: ["نظام كاشير متكامل (بدون أجهزة)", "كل الطلبات المباشرة على شاشة واحدة", "توحيد طلبات هنقرستيشن وجاهز وكيتا", "كل فرع إضافي ٢٤٩ ريال"],
-        features: ["نظام كاشير متكامل", "بدون أجهزة", "كل فرع إضافي ٢٤٩ ريال"] },
-    ],
+    tiers: MENU_TIERS,
     defaultTier: 1,
     fromClient: [
       { icon: Palette, text: "الشعار والهوية (الألوان والخط)" },
@@ -107,15 +80,7 @@ const PRODUCTS: Record<ProductKey, Product> = {
       "ربط الدومين والبيكسل والفروع",
       "تجربة طلب كاملة قبل الإطلاق",
     ],
-    calc: [
-      { key: "orders", label: "طلبات يومياً", min: 10, max: 600, step: 5, def: 80, unit: "طلب" },
-      { key: "ticket", label: "متوسط الفاتورة", min: 10, max: 300, step: 5, def: 45, unit: "ريال" },
-      { key: "basket", label: "زيادة الفاتورة بتحسين المنيو والاقتراحات", min: 0, max: 30, step: 1, def: 10, unit: "٪" },
-      { key: "uplift", label: "زيادة الزيارات بالولاء", min: 0, max: 30, step: 1, def: 8, unit: "٪" },
-      { key: "delivery", label: "طلبات توصيل يومياً", min: 0, max: 300, step: 5, def: 25, unit: "طلب" },
-      { key: "shift", label: "نسبة تتحوّل لطلب مباشر", min: 0, max: 50, step: 1, def: 10, unit: "٪" },
-      { key: "printing", label: "تكلفة طباعة المنيو سنوياً", min: 0, max: 6000, step: 100, def: 1200, unit: "ريال" },
-    ],
+    calc: MENU_CALC,
     compute: (v) => [
       { label: "زيادة متوسط الفاتورة (المنيو والاقتراحات)", value: v.orders * 30 * v.ticket * (v.basket / 100), color: "#22C55E" },
       { label: "زيارات إضافية من الولاء", value: v.orders * 30 * v.ticket * (v.uplift / 100), color: "var(--acc)" },
@@ -714,6 +679,22 @@ function MeetingPlanInner() {
     }
   };
 
+  // ─── المساعد الذكي: الصفحة تتحرك مع الحوار ───
+  const [chatDocked, setChatDocked] = useState(false);
+  const chatOn = !!meetingToken && productKey === "menu" && !edit;
+  const docked = chatOn && chatDocked;
+  const onChatAction = (a: ChatAction) => {
+    if (a.calc) setCalc((c) => ({ ...c, ...a.calc }));
+    const i = a.tier ? C.tiers.findIndex((t) => t.name === a.tier) : -1;
+    if (i >= 0) {
+      setRevealed((r) => Math.max(r, i));
+      chooseTier(i);
+    }
+    const target = i >= 0 ? `tier-${i}` : a.chapter;
+    // ننتظر رسم الباقة قبل ما ننزل لها
+    if (target) setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  };
+
   // مزامنة الرابط ليصير قابل للمشاركة
   useEffect(() => {
     const q = new URLSearchParams();
@@ -821,7 +802,7 @@ function MeetingPlanInner() {
     <div
       dir="rtl"
       data-theme={theme}
-      className="mp-root min-h-screen w-full overflow-x-clip bg-[var(--bg)] text-[var(--body)]"
+      className={`mp-root min-h-screen w-full overflow-x-clip bg-[var(--bg)] text-[var(--body)] ${docked ? "xl:pl-[380px] print:!pl-0" : ""}`}
       style={{ ...THEMES[theme], ["--acc" as string]: A.acc, ["--acc-deep" as string]: A.deep, ["--mark" as string]: productKey === "menu" ? `${GOLD}${theme === "night" ? "c0" : "99"}` : "transparent", colorScheme: theme === "night" ? "dark" : "light", fontFamily: "var(--font-tajawal), system-ui, sans-serif" } as React.CSSProperties}
     >
       <style>{`
@@ -854,7 +835,7 @@ function MeetingPlanInner() {
       `}</style>
 
       {/* ─── شريط علوي ─── */}
-      <header className="mp-noprint fixed inset-x-0 top-0 z-50 border-b border-[var(--line)] bg-[var(--glass)] backdrop-blur-xl">
+      <header className={`mp-noprint fixed inset-x-0 top-0 z-50 border-b border-[var(--line)] bg-[var(--glass)] backdrop-blur-xl ${docked ? "xl:left-[380px]" : ""}`}>
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
           <BackToPlatform compact />
           <div className="hidden items-center gap-2 sm:flex">
@@ -1031,7 +1012,7 @@ function MeetingPlanInner() {
               const isLast = i === C.tiers.length - 1;
               return (
                 <Reveal key={i}>
-                  <div className="relative pr-14">
+                  <div id={`tier-${i}`} className="relative scroll-mt-32 pr-14">
                     <span
                       className="absolute right-0 top-6 z-10 grid h-10 w-10 place-items-center rounded-full text-sm font-black"
                       style={sel ? { background: "var(--acc)", color: "white" } : { background: "var(--surface)", color: "var(--acc)", boxShadow: "inset 0 0 0 2px var(--acc)" }}
@@ -1880,8 +1861,11 @@ function MeetingPlanInner() {
         </div>
       )}
 
+      {/* ─── حوار العميل مع المساعد الذكي ─── */}
+      {chatOn && meetingToken && <MeetingChat token={meetingToken} onAction={onChatAction} onDockChange={setChatDocked} />}
+
       {/* ─── تنقّل سفلي ─── */}
-      <div className="mp-noprint fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--glass)] p-1.5 shadow-2xl backdrop-blur-xl">
+      <div className={`mp-noprint fixed bottom-4 left-1/2 ${docked ? "xl:left-[calc(50%+190px)]" : ""} z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--glass)] p-1.5 shadow-2xl backdrop-blur-xl`}>
         <button onClick={() => goTo(activeIdx - 1)} disabled={activeIdx <= 0} className="grid h-9 w-9 place-items-center rounded-full text-[var(--body)] hover:bg-[var(--hover)] disabled:opacity-30" aria-label="السابق">
           <ChevronRight size={18} />
         </button>
