@@ -61,6 +61,7 @@ import {
   PenTool,
   Link2,
   HeartPulse,
+  Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
@@ -106,6 +107,8 @@ export const NAV_ITEMS = [
   { label: "عرض للعميل — نحجز", href: "/offer/nahjez", slug: "offer-nahjez", icon: Share2, color: "teal", group: "المبيعات والدعم", external: true },
   { label: "خطة اجتماع العميل", href: "/offer/meeting", slug: "offer-meeting", icon: Presentation, color: "violet", group: "المبيعات والدعم", external: true },
   { label: "دليل الموظف — اجتماع العميل", href: "/offer/meeting-staff", slug: "offer-meeting-staff", icon: BookOpen, color: "violet", group: "المبيعات والدعم", external: true },
+  // الكل يشوفه: الموظف تظهر له روابطه وتذاكره فقط (قائمة الطلبات)
+  { label: "مبيعات AI", href: "/ai-sales", slug: "ai-sales", icon: Bot, color: "violet", group: "المبيعات والدعم", alwaysVisible: true },
   { label: "اجتماعات العملاء", href: "/meeting-plans", slug: "meeting-plans", icon: Presentation, color: "violet", group: "المبيعات والدعم", alwaysVisible: true },
   { label: "الخطة التسويقية للصالونات", href: "/offer/salon-growth", slug: "offer-salon-growth", icon: Flower2, color: "rose", group: "المبيعات والدعم", external: true },
   { label: "الخطة المبسطة للصالونات", href: "/offer/salon-simple", slug: "offer-salon-simple", icon: Zap, color: "rose", group: "المبيعات والدعم", external: true },
@@ -232,7 +235,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   // Filter nav items by user permissions
   const visibleItems = NAV_ITEMS.filter((item) => {
     // نحجز: «مبيعات الدعم» مدموجة مع «المبيعات»
-    if (item.slug === "q-sales" && !hasQSales(activeOrgId)) return false;
+    if ((item.slug === "q-sales" || item.slug === "ai-sales") && !hasQSales(activeOrgId)) return false;
     if (item.slug === "support-sales" && isSupportSalesMerged(activeOrgId)) return false;
     if ((item as { managerOnly?: boolean }).managerOnly) return isManager;
     if ((item as { dailyManager?: boolean }).dailyManager) return isDailyManager && !isImpersonating;

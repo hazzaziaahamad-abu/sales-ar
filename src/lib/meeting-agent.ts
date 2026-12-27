@@ -24,6 +24,10 @@ export type ChatOrder = { tier: string; price: number; period: string; confirmed
 
 export type ChatView = {
   available: boolean;
+  /** كتب اسم المحل والجوال؟ قبلها ما نرسل أي تفاصيل. */
+  registered: boolean;
+  client_name: string;
+  ticket_number: number | null;
   kind: ChatKind;
   current_plan: string | null;
   messages: ChatMessage[];
@@ -37,6 +41,7 @@ export type AgentRequest = {
   token: string;
   client_name: string;
   client_phone: string | null;
+  ticket_number: number | null;
   rep_name: string | null;
   kind: ChatKind;
   current_plan: string | null;
@@ -84,6 +89,15 @@ export function offeredTiers(tiers: OfferTier[], currentPlan: string | null): Of
   // نقارن بترتيب الباقة لا بسعرها المعدَّل، عشان تغيير السعر ما يخرّب الترتيب
   return tiers.filter((t) => (normalizePlan(t.name)?.price ?? t.price) > cur.price);
 }
+
+/* ─── التسجيل ─── */
+
+/** جوال سعودي بأي صيغة → 05XXXXXXXX، أو null. */
+export function saudiMobile(raw: unknown): string | null {
+  const d = toLatin(typeof raw === "string" ? raw : "").replace(/\D/g, "").replace(/^(00)?966/, "").replace(/^0/, "");
+  return /^5\d{8}$/.test(d) ? `0${d}` : null;
+}
+export const cleanShopName = (raw: unknown) => (typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 80) : "");
 
 /* ─── الترحيب (ثابت، بدون ذكاء) ─── */
 

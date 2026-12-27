@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Headphones, Loader2, MapPin, MessageCircle, Send, Sparkles } from "lucide-react";
+import ClientStartForm from "@/components/offer/ClientStartForm";
 import { waLink } from "@/components/offer/OfferCta";
 import { CHAPTER_LABEL, MAX_MESSAGE, type ChatMessage, type ChatOrder, type ChatView, type OfferTier } from "@/lib/meeting-agent";
 
@@ -29,14 +30,12 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
   const listRef = useRef<HTMLDivElement>(null);
   const api = `/api/public/client-meeting/${encodeURIComponent(token)}`;
 
-  useEffect(() => {
-    let live = true;
+  const load = useCallback(() =>
     fetch(`${api}/chat`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: ChatView | null) => { if (live && j?.available) setView(j); })
-      .catch(() => { /* الخطة تكمل بدون محادثة */ });
-    return () => { live = false; };
-  }, [api]);
+      .then((j: ChatView | null) => { if (j?.available) setView(j); })
+      .catch(() => { /* الخطة تكمل بدون محادثة */ }), [api]);
+  useEffect(() => { load(); }, [load]);
 
   const shown = !!view && open;
   useEffect(() => { onDockChange(shown); }, [shown, onDockChange]);
@@ -133,7 +132,7 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
         </span>
         <div className="min-w-0 flex-1 whitespace-nowrap leading-tight">
           <div className="text-sm font-black text-[var(--ink)]">المساعد الذكي</div>
-          <div className="text-[11px] text-[var(--muted)]">{upgrade ? "نطوّر اشتراكك معك" : "نرتّب باقتك معك"}</div>
+          <div className="text-[11px] text-[var(--muted)]">{view.ticket_number ? `تذكرتك رقم ${view.ticket_number}` : upgrade ? "نطوّر اشتراكك معك" : "نرتّب باقتك معك"}</div>
         </div>
         <a href={waLink(waText)} target="_blank" rel="noopener noreferrer" onClick={callHuman}
           className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-3 py-2 text-xs font-bold text-[var(--body)] hover:bg-[var(--hover)]">
@@ -145,7 +144,15 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
         </button>
       </div>
 
-      <div ref={listRef} role="log" aria-live="polite" className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
+      {!view.registered && (
+        <div className="flex-1 overflow-y-auto px-4 py-5">
+          <h3 className="text-lg font-black text-[var(--ink)]">حياك الله 👋</h3>
+          <p className="mb-5 mt-1 text-sm leading-relaxed text-[var(--muted)]">اكتب بيانات محلك ونبدأ. نفتح لك تذكرة باسمك عشان نتابع معك.</p>
+          <ClientStartForm action={`${api}/register`} initialName={view.client_name} onDone={load} />
+        </div>
+      )}
+
+      {view.registered && <><div ref={listRef} role="log" aria-live="polite" className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
         {view.messages.map((m, i) => (
           <div key={i} className={m.role === "client" ? "flex justify-end" : "space-y-2"}>
             <div
@@ -213,7 +220,7 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
             <span className="mx-auto grid h-11 w-11 place-items-center rounded-full text-white" style={{ background: "#15803d" }}><Check size={20} /></span>
             <div className="mt-2 text-base font-black text-[var(--ink)]">وصلنا طلبك 🎉</div>
             <p className="mt-1 text-sm leading-relaxed text-[var(--body)]">
-              باقة {view.order.tier} — {fmt(view.order.price)} {view.order.period}. الموظف بيراجع الطلب ويتواصل معك لإكمال الدفع.
+              باقة {view.order.tier} — {fmt(view.order.price)} {view.order.period}. الموظف بيراجع الطلب ويتواصل معك لإكمال الدفع.{view.ticket_number ? ` رقم تذكرتك ${view.ticket_number}.` : ""}
             </p>
           </div>
         )}
@@ -231,7 +238,7 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
           </button>
         </div>
         <p className="mt-2 text-center text-[11px] text-[var(--muted)]">مساعد ذكي وقد يخطئ · المحادثة تُحفظ ويطّلع عليها فريق قائمة الطلبات</p>
-      </form>
+      </form></>}
     </aside>
   );
 }

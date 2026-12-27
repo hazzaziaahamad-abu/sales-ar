@@ -1,7 +1,7 @@
 // سياق المساعد الذكي في خطة الاجتماع: الرابط + باقة العميل الحالية + الباقات والأسئلة المعتمدة.
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { generateJSONReliable } from "@/lib/ai/gemini";
-import { isUpgradeDeal } from "@/lib/client-meetings";
+import { isUpgradeDeal, phoneKey } from "@/lib/client-meetings";
 import { phoneLikePattern, phoneMatchesCore, phoneSearchCore } from "@/lib/phone-search";
 import { expiryFromRenewals } from "@/lib/targeting-subscribers";
 import { CUSTOMER_FAQ } from "@/lib/sales/contact-flow-content";
@@ -25,10 +25,11 @@ const CHAT_COLS = "meeting_id, messages, insights, turns, kind, current_plan, or
 
 type MeetingRow = {
   id: string; org_id: string; deal_id: string | null; product: string; client_name: string; client_phone: string | null; rep_id: string | null;
+  rep_name: string | null; source: "rep" | "self"; registered_at: string | null; contact_name: string | null; contact_phone: string | null; ticket_id: string | null;
 };
 
 export type AgentContext = {
-  meeting: MeetingRow; chat: ChatRow | null; kind: ChatKind; plan: string | null; tiers: OfferTier[]; greeting: ChatMessage;
+  token: string; meeting: MeetingRow; chat: ChatRow | null; kind: ChatKind; plan: string | null; tiers: OfferTier[]; greeting: ChatMessage;
 };
 
 export const validToken = (t: string) => /^[A-Za-z0-9_-]{8,40}$/.test(t);
@@ -48,12 +49,12 @@ async function loadTiers(): Promise<OfferTier[]> {
     .map((t) => ({ name: t.name, price: Number(t.price), period: t.period, note: t.note ?? "", points: t.points ?? t.features ?? [] }));
 }
 
-async function currentSubscription(m: MeetingRow): Promise<{ plan: string; expiry: string | null } | null> {
-  const core = phoneSearchCore(m.client_phone ?? "");
+export async function currentSubscription(orgId: string, phone: string | null): Promise<{ plan: string; expiry: string | null } | null> {
+  const core = phoneSearchCore(phone ?? "");
   if (core.length < 9) return null;
   const { data } = await supabaseAdmin
     .from("renewals").select("customer_phone, plan_name, renewal_date, status")
-    .eq("org_id", m.org_id).ilike("customer_phone", phoneLikePattern(core)).limit(50);
+    .eq("org_id", orgId).ilike("customer_phone", phoneLikePattern(core)).limit(50);
   const rows = ((data ?? []) as Renewal[])
     .filter((r) => phoneMatchesCore(r.customer_phone, core))
     .sort((a, b) => (a.renewal_date ?? "").localeCompare(b.renewal_date ?? ""));
@@ -64,18 +65,27 @@ async function currentSubscription(m: MeetingRow): Promise<{ plan: string; expir
   return { plan: normalizePlan(latest.plan_name)?.label ?? latest.plan_name, expiry };
 }
 
+const MEETING_COLS =
+  "id, org_id, deal_id, product, client_name, client_phone, rep_id, rep_name, source, registered_at, contact_name, contact_phone, ticket_id";
+
+export const nameOf = (m: MeetingRow) => m.contact_name || m.client_name?.trim() || "";
+
 /** null = الرابط غير موجود · "unavailable" = المحادثة غير مفعّلة لهذا الرابط. */
 export async function loadAgentContext(token: string): Promise<AgentContext | "unavailable" | null> {
   if (!validToken(token)) return null;
   const { data: meeting } = await supabaseAdmin
-    .from("client_meetings").select("id, org_id, deal_id, product, client_name, client_phone, rep_id").eq("token", token).maybeSingle();
+    .from("client_meetings").select(MEETING_COLS).eq("token", token).maybeSingle<MeetingRow>();
   if (!meeting) return null;
   if (meeting.product !== "menu") return "unavailable"; // النسخة الأولى: قائمة الطلبات فقط
+
+  // باقة العميل تظهر له فقط إذا الرابط من موظف والجوال اللي كتبه يطابق جوال الصفقة.
+  // الرابط العام أي أحد يكتب فيه أي رقم، فالمطابقة تظهر للفريق في التذكرة وليس له.
+  const trusted = meeting.source === "rep" && !!phoneKey(meeting.client_phone) && phoneKey(meeting.contact_phone) === phoneKey(meeting.client_phone);
 
   const [{ data: chat, error }, tiers, sub, { data: deal }] = await Promise.all([
     supabaseAdmin.from("client_meeting_chats").select(CHAT_COLS).eq("meeting_id", meeting.id).maybeSingle(),
     loadTiers(),
-    currentSubscription(meeting),
+    trusted ? currentSubscription(meeting.org_id, meeting.client_phone) : null,
     meeting.deal_id
       ? supabaseAdmin.from("deals").select("source, plan").eq("id", meeting.deal_id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -90,8 +100,8 @@ export async function loadAgentContext(token: string): Promise<AgentContext | "u
   const plan = row ? row.current_plan : sub?.plan ?? null;
   const offered = offeredTiers(tiers, plan);
   return {
-    meeting, chat: row, kind, plan, tiers: offered,
-    greeting: greeting({ name: meeting.client_name?.trim() ?? "", kind, plan, expiry: sub?.expiry ?? null, tiers: offered }),
+    token, meeting, chat: row, kind, plan, tiers: offered,
+    greeting: greeting({ name: nameOf(meeting), kind, plan, expiry: sub?.expiry ?? null, tiers: offered }),
   };
 }
 
@@ -102,10 +112,11 @@ export function orderOf(c: ChatRow | null): ChatOrder | null {
 }
 
 /** ينشئ صف المحادثة لو ما كان موجود (بدون ما يلمس الموجود). */
-export async function ensureChat(ctx: AgentContext): Promise<boolean> {
+export async function ensureChat(ctx: AgentContext, kind: ChatKind = ctx.kind): Promise<boolean> {
   if (ctx.chat) return true;
   const { error } = await supabaseAdmin.from("client_meeting_chats").upsert(
-    { meeting_id: ctx.meeting.id, org_id: ctx.meeting.org_id, kind: ctx.kind, current_plan: ctx.plan, messages: [ctx.greeting] },
+    { meeting_id: ctx.meeting.id, org_id: ctx.meeting.org_id, kind, current_plan: ctx.plan,
+      messages: [kind === ctx.kind ? ctx.greeting : greeting({ name: nameOf(ctx.meeting), kind, plan: ctx.plan, expiry: null, tiers: ctx.tiers })] },
     { onConflict: "meeting_id", ignoreDuplicates: true },
   );
   return !error;
@@ -151,7 +162,7 @@ export async function agentReply(ctx: AgentContext, history: ChatMessage[], insi
     RULES,
     knowledge,
     "## العميل",
-    JSON.stringify({ الاسم: ctx.meeting.client_name, النوع: ctx.kind === "upgrade" ? "عميل حالي" : "عميل جديد", الباقة_الحالية: ctx.plan, ما_نعرفه: insights }),
+    JSON.stringify({ الاسم: nameOf(ctx.meeting), النوع: ctx.kind === "upgrade" ? "عميل حالي" : "عميل جديد", الباقة_الحالية: ctx.plan, ما_نعرفه: insights }),
     "## الحوار حتى الآن",
     JSON.stringify(history.slice(-16).map((m) => ({ [m.role === "client" ? "العميل" : "أنت"]: m.text }))),
     SHAPE,
