@@ -42,9 +42,21 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
   useEffect(() => () => onDockChange(false), [onDockChange]);
 
   const count = view?.messages.length ?? 0;
+  const lastRole = view?.messages.at(-1)?.role;
+  // رد المساعد يبدأ من أوله قدام العميل، عشان ما تغطيه البطاقة والأزرار اللي تحته
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [count, busy, shown, review, error, view?.order]);
+    const el = listRef.current;
+    if (!el) return;
+    const msg = el.querySelector<HTMLElement>("[data-last]");
+    const top = lastRole === "agent" && !busy && msg
+      ? el.scrollTop + msg.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
+      : el.scrollHeight;
+    el.scrollTo({ top, behavior: "smooth" });
+  }, [count, busy, shown, lastRole]);
+  // المراجعة والتأكيد والخطأ تظهر في الآخر
+  useEffect(() => {
+    if (review || error || view?.order) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [review, error, view?.order]);
 
   const post = useCallback(async (path: string, body: unknown) => {
     const r = await fetch(`${api}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -106,6 +118,8 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
   const last = view.messages.at(-1);
   const tierIdx = view.messages.findLastIndex((m) => !!m.tier);
   const lastTier = view.tiers.find((t) => t.name === view.messages[tierIdx]?.tier);
+  // «اعتمد الباقة» و«كلم موظف» لها أزرار ثابتة، فما نكررها كردود جاهزة
+  const quick = (last?.options ?? []).filter((o) => !/موظف/.test(o) && !(lastTier && /^(اعتمد|أعتمد|أكد|أؤكد)/.test(o)));
   const waText = `السلام عليكم، كنت أتحاور مع المساعد الذكي في خطة الاجتماع${lastTier ? ` بخصوص باقة ${lastTier.name}` : ""} وأبغى أكمل مع موظف.`;
 
   if (!open) {
@@ -154,7 +168,7 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
 
       {view.registered && <><div ref={listRef} role="log" aria-live="polite" className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
         {view.messages.map((m, i) => (
-          <div key={i} className={m.role === "client" ? "flex justify-end" : "space-y-2"}>
+          <div key={i} data-last={i === count - 1 ? "" : undefined} className={m.role === "client" ? "flex justify-end" : "space-y-2"}>
             <div
               className={`w-fit max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${m.role === "client" ? "rounded-bl-md text-white" : "rounded-br-md border font-medium text-[var(--ink)]"}`}
               style={m.role === "client" ? { background: "var(--acc)" } : {
@@ -175,9 +189,9 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
           </div>
         ))}
 
-        {last?.role === "agent" && !busy && !review && !view.order && !!last.options?.length && (
+        {last?.role === "agent" && !busy && !review && !view.order && quick.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {last.options.map((o) => (
+            {quick.map((o) => (
               <button key={o} type="button" onClick={() => send(o)}
                 className="rounded-full border px-4 py-2 text-sm font-bold transition-colors hover:bg-[var(--hover)]"
                 style={{ borderColor: "var(--acc)", color: "var(--acc)" }}>
@@ -248,23 +262,28 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
 function TierCard({ tier, currentPlan, disabled, onChoose, onShow }: {
   tier: OfferTier; currentPlan: string | null; disabled: boolean; onChoose: () => void; onShow: () => void;
 }) {
+  const [more, setMore] = useState(false);
   return (
-    <div className="rounded-3xl border bg-[var(--surface)] p-4 shadow-[var(--shadow)]" style={{ borderColor: "var(--acc)" }}>
-      <div className="text-[11px] font-bold" style={{ color: "var(--acc)" }}>{currentPlan ? `ترقية من ${currentPlan}` : "الباقة المرشحة لك"}</div>
-      <div className="mt-1 flex items-baseline justify-between gap-2">
-        <b className="text-lg text-[var(--ink)]">{tier.name}</b>
-        <span className="text-[var(--ink)]"><b className="text-xl">{fmt(tier.price)}</b> <span className="text-xs text-[var(--muted)]">{tier.period}</span></span>
+    <div className="rounded-2xl border bg-[var(--surface)] p-3" style={{ borderColor: "var(--acc)" }}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="min-w-0 text-[11px] font-bold" style={{ color: "var(--acc)" }}>
+          {currentPlan ? `ترقية من ${currentPlan} إلى` : "المرشحة لك:"} <b className="text-base text-[var(--ink)]">{tier.name}</b>
+        </span>
+        <span className="shrink-0 text-[var(--ink)]"><b className="text-base">{fmt(tier.price)}</b> <span className="text-[11px] text-[var(--muted)]">{tier.period}</span></span>
       </div>
-      <ul className="mt-3 space-y-1.5">
-        {tier.points.slice(0, 5).map((p) => (
-          <li key={p} className="flex items-start gap-2 text-xs leading-relaxed text-[var(--body)]"><Check size={13} className="mt-0.5 shrink-0" style={{ color: "var(--acc)" }} />{p}</li>
-        ))}
-      </ul>
-      <div className="mt-4 flex gap-2">
+      {more && (
+        <ul className="mt-2 space-y-1.5">
+          {tier.points.map((p) => (
+            <li key={p} className="flex items-start gap-2 text-xs leading-relaxed text-[var(--body)]"><Check size={13} className="mt-0.5 shrink-0" style={{ color: "var(--acc)" }} />{p}</li>
+          ))}
+          <li><button type="button" onClick={onShow} className="text-xs font-bold hover:underline" style={{ color: "var(--acc)" }}>شوفها في الخطة</button></li>
+        </ul>
+      )}
+      <div className="mt-2.5 flex gap-2">
         <button type="button" disabled={disabled} onClick={onChoose} className="flex-1 rounded-full py-2.5 text-sm font-extrabold text-white disabled:opacity-60" style={{ background: "var(--acc)" }}>
           اعتمد هذي الباقة
         </button>
-        <button type="button" onClick={onShow} className="rounded-full border border-[var(--line-strong)] px-4 text-xs font-bold text-[var(--body)]">التفاصيل</button>
+        <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="rounded-full border border-[var(--line-strong)] px-4 text-xs font-bold text-[var(--body)]">{more ? "إخفاء" : "وش تشمل؟"}</button>
       </div>
     </div>
   );
