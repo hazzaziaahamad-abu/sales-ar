@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { ensureChat, loadAgentContext, nameOf } from "@/lib/api/meeting-agent-server";
+import { ensureChat, loadAgentContext, nameOf, orderOf } from "@/lib/api/meeting-agent-server";
 import { logTicket, notifyStaff } from "@/lib/api/meeting-registration";
+import { handoffSummary } from "@/lib/meeting-agent";
 
 // تأكيد العميل لطلب الاشتراك/الترقية، أو طلبه يكلّم موظف.
 // التأكيد طلب للمراجعة: ما يغيّر مرحلة الصفقة. والسعر من النظام لا من المتصفح.
@@ -27,7 +28,10 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       .eq("meeting_id", ctx.meeting.id).is("human_requested_at", null).select("meeting_id");
     if (error) return NextResponse.json({ error: "تعذّر الإرسال" }, { status: 500 });
     if (data?.length) {
-      await logTicket(ctx, "🙋 العميل طلب يكلّم موظف", { priority: "high" });
+      const summary = handoffSummary({
+        name: "", plan: ctx.plan, insights: ctx.chat?.insights ?? {}, messages: ctx.chat?.messages ?? [], order: orderOf(ctx.chat),
+      });
+      await logTicket(ctx, `🙋 العميل طلب يكلّم موظف${summary ? `\nملخص النقاش:\n${summary}` : ""}`, { priority: "high" });
       await notifyStaff(ctx, `🙋 ${name} يبغى يكلّم موظف`, "افتح المحادثة وكمّل معه", "/ai-sales");
     }
     return NextResponse.json({ ok: true });

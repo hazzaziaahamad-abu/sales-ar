@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Headphones, Loader2, MapPin, MessageCircle, Send, Sparkles } from "lucide-react";
 import ClientStartForm from "@/components/offer/ClientStartForm";
 import { waLink } from "@/components/offer/OfferCta";
-import { CHAPTER_LABEL, MAX_MESSAGE, type ChatMessage, type ChatOrder, type ChatView, type OfferTier } from "@/lib/meeting-agent";
+import { CHAPTER_LABEL, MAX_MESSAGE, handoffSummary, type Insights, type ChatMessage, type ChatOrder, type ChatView, type OfferTier } from "@/lib/meeting-agent";
 
 export type ChatAction = { chapter?: string; tier?: string; calc?: Record<string, number> };
 
@@ -75,8 +75,9 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
     setBusy(true); setError(null); setReview(null); setText("");
     append({ role: "client", text: message });
     try {
-      const { message: reply } = (await post("chat", { message })) as { message: ChatMessage };
+      const { message: reply, insights } = (await post("chat", { message })) as { message: ChatMessage; insights: Insights };
       append(reply);
+      setView((v) => v && { ...v, insights });
       if (reply.calc || isWide()) onAction(isWide() ? reply : { calc: reply.calc });
     } catch (e) {
       // نرجّع الرسالة لمربع الكتابة عشان يعيد الإرسال
@@ -120,7 +121,10 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
   const lastTier = view.tiers.find((t) => t.name === view.messages[tierIdx]?.tier);
   // «اعتمد الباقة» و«كلم موظف» لها أزرار ثابتة، فما نكررها كردود جاهزة
   const quick = (last?.options ?? []).filter((o) => !/موظف/.test(o) && !(lastTier && /^(اعتمد|أعتمد|أكد|أؤكد)/.test(o)));
-  const waText = `السلام عليكم، كنت أتحاور مع المساعد الذكي في خطة الاجتماع${lastTier ? ` بخصوص باقة ${lastTier.name}` : ""} وأبغى أكمل مع موظف.`;
+  const summary = view.registered
+    ? handoffSummary({ name: view.client_name, ticket: view.ticket_number, plan: view.current_plan, insights: view.insights, messages: view.messages, order: view.order })
+    : "";
+  const waHref = waLink(`السلام عليكم، تحاورت مع المساعد الذكي في قائمة الطلبات وأبغى أكمل مع موظف.${summary ? `\n\nملخص النقاش:\n${summary}` : ""}`);
 
   if (!open) {
     return (
@@ -148,7 +152,7 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
           <div className="text-sm font-black text-[var(--ink)]">المساعد الذكي</div>
           <div className="text-[11px] text-[var(--muted)]">{view.ticket_number ? `تذكرتك رقم ${view.ticket_number}` : upgrade ? "نطوّر اشتراكك معك" : "نرتّب باقتك معك"}</div>
         </div>
-        <a href={waLink(waText)} target="_blank" rel="noopener noreferrer" onClick={callHuman}
+        <a href={waHref} target="_blank" rel="noopener noreferrer" onClick={callHuman}
           className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] px-3 py-2 text-xs font-bold text-[var(--body)] hover:bg-[var(--hover)]">
           <Headphones size={14} /> كلّم موظف
         </a>
@@ -181,6 +185,12 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
               <button type="button" onClick={() => show(m)} className="flex items-center gap-1.5 text-xs font-bold hover:underline" style={{ color: "var(--acc)" }}>
                 <MapPin size={13} /> شوف «{CHAPTER_LABEL[m.chapter]}» في الخطة
               </button>
+            )}
+            {i === count - 1 && !busy && m.role === "agent" && /موظف/.test([m.text, ...(m.options ?? [])].join(" ")) && (
+              <a href={waHref} target="_blank" rel="noopener noreferrer" onClick={callHuman}
+                className="flex w-fit items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold text-white" style={{ background: "#15803d" }}>
+                <Headphones size={16} /> كلّم موظف مع ملخص النقاش
+              </a>
             )}
             {i === tierIdx && lastTier && !view.order && !review && (
               <TierCard tier={lastTier} currentPlan={view.current_plan} disabled={busy}

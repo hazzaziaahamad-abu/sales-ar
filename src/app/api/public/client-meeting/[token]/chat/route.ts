@@ -27,7 +27,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   const base = { available: true, client_name: nameOf(ctx.meeting) };
   if (!ctx.meeting.registered_at) {
     const locked: ChatView = {
-      ...base, registered: false, ticket_number: null, kind: "new", current_plan: null, messages: [], tiers: [], order: null, human_requested: false,
+      ...base, registered: false, ticket_number: null, kind: "new", current_plan: null, messages: [], tiers: [], insights: {}, order: null, human_requested: false,
     };
     return NextResponse.json(locked, { headers: { "Cache-Control": "no-store" } });
   }
@@ -42,6 +42,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     current_plan: ctx.plan,
     messages: ctx.chat?.messages.length ? ctx.chat.messages : [ctx.greeting],
     tiers: ctx.tiers,
+    insights: ctx.chat?.insights ?? {},
     order: orderOf(ctx.chat),
     human_requested: !!ctx.chat?.human_requested_at,
   };
@@ -86,5 +87,5 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     .eq("meeting_id", ctx.meeting.id).eq("turns", turns).select("meeting_id");
   if (error) return NextResponse.json({ error: "تعذّر حفظ المحادثة" }, { status: 500 });
   if (!data?.length) return NextResponse.json({ error: "المحادثة مفتوحة في مكان ثاني — حدّث الصفحة" }, { status: 409 });
-  return NextResponse.json({ message });
+  return NextResponse.json({ message, insights: result.insights });
 }
