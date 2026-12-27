@@ -5,8 +5,11 @@ import { MessageCircle } from "lucide-react";
 /* رقم واتساب المبيعات (صيغة دولية بدون + أو أصفار) */
 export const WHATSAPP_NUMBER = "966591166861";
 
-export function waLink(msg: string) {
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+/* الواتس الرئيسي لقائمة الطلبات — تحويلات المساعد الذكي «كلّم موظف» */
+export const MENU_WHATSAPP_NUMBER = "966533747356";
+
+export function waLink(msg: string, number = WHATSAPP_NUMBER) {
+  return `https://wa.me/${number}?text=${encodeURIComponent(msg)}`;
 }
 
 // تسجيل نية الاهتمام عند الضغط (قبل الانتقال لواتساب) — بلا كسر الرابط
