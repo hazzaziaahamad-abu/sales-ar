@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Headphones, Loader2, MapPin, MessageCircle, Send, Sparkles } from "lucide-react";
 import ClientStartForm from "@/components/offer/ClientStartForm";
-import { waLink } from "@/components/offer/OfferCta";
+import { MENU_WHATSAPP_NUMBER, waLink } from "@/components/offer/OfferCta";
 import { CHAPTER_LABEL, MAX_MESSAGE, handoffSummary, type Insights, type ChatMessage, type ChatOrder, type ChatView, type OfferTier } from "@/lib/meeting-agent";
 
 export type ChatAction = { chapter?: string; tier?: string; calc?: Record<string, number> };
@@ -124,7 +124,7 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
   const summary = view.registered
     ? handoffSummary({ name: view.client_name, ticket: view.ticket_number, plan: view.current_plan, insights: view.insights, messages: view.messages, order: view.order })
     : "";
-  const waHref = waLink(`السلام عليكم، تحاورت مع المساعد الذكي في قائمة الطلبات وأبغى أكمل مع موظف.${summary ? `\n\nملخص النقاش:\n${summary}` : ""}`);
+  const waHref = waLink(`السلام عليكم، تحاورت مع المساعد الذكي في قائمة الطلبات وأبغى أكمل مع موظف.${summary ? `\n\nملخص النقاش:\n${summary}` : ""}`, MENU_WHATSAPP_NUMBER);
 
   if (!open) {
     return (
