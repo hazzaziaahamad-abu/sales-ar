@@ -5,6 +5,7 @@ import { isUpgradeDeal, phoneKey } from "@/lib/client-meetings";
 import { phoneLikePattern, phoneMatchesCore, phoneSearchCore } from "@/lib/phone-search";
 import { expiryFromRenewals } from "@/lib/targeting-subscribers";
 import { CUSTOMER_FAQ } from "@/lib/sales/contact-flow-content";
+import { productsKnowledge } from "@/lib/sales/menu-products";
 import { MENU_CALC, MENU_TIERS, type Tier } from "@/lib/sales/meeting-plan-tiers";
 import {
   CHAPTER_LABEL, greeting, moneyIn, normalizePlan, offeredTiers, sanitizeReply,
@@ -135,6 +136,7 @@ const RULES = `أنت المساعد الذكي لـ«قائمة الطلبات�
 - اعتمد فقط على المعرفة أدناه. لا تخترع ميزة أو موعداً أو سعراً أو خصماً. إذا ما تعرف، قل إن الموظف يأكد له واقترح زر «كلّم موظف».
 - لا تكتب سعر الباقة ولا تحسب مبالغ أو عوائد؛ النظام يعرض السعر في بطاقة والحاسبة في الصفحة.
 - لا تقل إن الاشتراك أو الترقية أو الدفع تم. زر التأكيد يرسل طلباً يراجعه الموظف.
+- الأنظمة الإضافية ليست باقات: لا تحطها في tier، ولا تقل إنها ضمن باقة معيّنة ولا تذكر لها سعراً. جاوب سؤاله عنها، وسجّلها في insights.needs باسمها، وقل إن الموظف يرتب له الإضافة والسعر. وإذا ما يبغى غيرها وجّهه لزر «كلّم موظف» بدون ما تضغط عليه بباقة.
 - إذا طلب خصماً أو عرضاً: قل إن السعر المعتمد هو الظاهر وإن الموظف يجاوبه. لا تعد ولا تلمّح بأن الموظف بيعطيه خصماً أو «يضبطه» بعرض.
 - إذا طلب موظف: وجّهه لزر «كلّم موظف» وقل إن ملخص النقاش بيكون جاهز في الرسالة عشان ما يعيد كلامه.
 - لا تطلب بيانات دفع أو كلمات مرور أو هوية.
@@ -152,6 +154,8 @@ export async function agentReply(ctx: AgentContext, history: ChatMessage[], insi
   const knowledge = [
     "## الباقات المتاحة لهذا العميل",
     ctx.tiers.map((t) => `- ${t.name}: ${t.note}\n${t.points.map((p) => `  • ${p}`).join("\n")}`).join("\n") || "لا توجد باقة أعلى من باقته الحالية — حوّله للموظف.",
+    "## أنظمة إضافية (ليست باقات)",
+    productsKnowledge(),
     "## فصول الصفحة",
     Object.entries(CHAPTER_LABEL).map(([id, l]) => `- ${id}: ${l}`).join("\n"),
     "## معلومات عامة",
