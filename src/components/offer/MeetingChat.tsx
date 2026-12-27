@@ -156,8 +156,10 @@ export default function MeetingChat({ token, onAction, onDockChange }: {
         {view.messages.map((m, i) => (
           <div key={i} className={m.role === "client" ? "flex justify-end" : "space-y-2"}>
             <div
-              className={`w-fit max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "client" ? "rounded-bl-md text-white" : "rounded-br-md border border-[var(--line)] bg-[var(--surface)] text-[var(--body)]"}`}
-              style={m.role === "client" ? { background: "var(--acc)" } : undefined}
+              className={`w-fit max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${m.role === "client" ? "rounded-bl-md text-white" : "rounded-br-md border font-medium text-[var(--ink)]"}`}
+              style={m.role === "client" ? { background: "var(--acc)" } : {
+                background: "color-mix(in srgb, var(--acc) 14%, var(--bg))", borderColor: "color-mix(in srgb, var(--acc) 35%, transparent)",
+              }}
             >
               {m.text}
             </div>
