@@ -1289,6 +1289,9 @@ export default function RenewalsPage() {
           renewals={typedRenewals}
           orgId={orgId}
           canTransfer={!!isAdmin && !isImpersonating}
+          canReview={!isImpersonating}
+          userName={authUser?.name || "موظف"}
+          onPatched={(patches) => setRenewals((prev) => prev.map((r) => (patches[r.id] ? { ...r, ...patches[r.id] } : r)))}
           onOpenProfile={(r) => { setProfileQuery(r.customer_phone || r.customer_name); setProfileNoteId(undefined); setProfileOpen(true); }}
           onEdit={openEditModal}
           onNotesChanged={reloadLatestNotes}

@@ -997,6 +997,34 @@ export async function updateRenewal(
   return result;
 }
 
+/**
+ * «لم يجدد إلى الآن»: نقل عملاء إلى «جاهز لإعادة الاستهداف» أو إرجاعهم للمراجعة.
+ * ما نلمس updated_at: المراجعة ليست متابعة للعميل. يرجّع ما تغيّر فعلاً.
+ */
+export async function setRetargetVerified(
+  ids: string[],
+  verifiedBy: string | null
+): Promise<Pick<Renewal, "id" | "retarget_verified_at" | "retarget_verified_by">[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("renewals")
+    .update({ retarget_verified_at: verifiedBy ? new Date().toISOString() : null, retarget_verified_by: verifiedBy })
+    .in("id", ids)
+    .eq("org_id", getOrgId())
+    .select("id, customer_name, retarget_verified_at, retarget_verified_by");
+  if (error) throw error;
+  const rows = data ?? [];
+  if (rows.length) {
+    logActivity({
+      action: "update", section: "renewals", section_label: "التجديدات",
+      entity_id: rows.length === 1 ? rows[0].id : undefined,
+      entity_title: rows.length === 1 ? rows[0].customer_name : `${rows.length} عملاء`,
+      details: verifiedBy ? "تم التحقق — جاهز لإعادة الاستهداف" : "إرجاع للمراجعة من «جاهز لإعادة الاستهداف»",
+    });
+  }
+  return rows;
+}
+
 export async function deleteRenewal(id: string): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase

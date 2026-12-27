@@ -1,3 +1,4 @@
+import type { RetargetAnalysis } from "@/lib/retarget";
 import type { SalesType } from "@/lib/sales-types";
 
 export interface Deal {
@@ -212,6 +213,10 @@ export interface Renewal {
   collection_status?: "محصّل" | "معلق" | "متأخر";
   /** المبيعة التي نُقل إليها العميل من «لم يجدد إلى الآن» */
   sales_deal_id?: string | null;
+  /** «لم يجدد إلى الآن»: متى ومن تحقق أنه جاهز لإعادة الاستهداف (فاضي = قيد المراجعة) */
+  retarget_verified_at?: string | null;
+  retarget_verified_by?: string | null;
+  retarget_ai?: RetargetAnalysis | null;
   created_at: string;
   updated_at: string;
 }
