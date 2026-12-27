@@ -32,6 +32,7 @@ export type ChatView = {
   current_plan: string | null;
   messages: ChatMessage[];
   tiers: OfferTier[];
+  insights: Insights;
   order: ChatOrder | null;
   human_requested: boolean;
 };
@@ -128,6 +129,33 @@ export function greeting(c: { name: string; kind: ChatKind; plan: string | null;
     "مو متأكد، ساعدني",
   ];
   return { role: "agent", text: `${hi}\nباقتك الحالية ${c.plan}${exp}.\n\nوش أكثر شي تحس إنه ينقصك اليوم؟`, options };
+}
+
+/* ─── ملخص التحويل للموظف ─── */
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
+
+/** ملخص ما تم نقاشه: نفس النص لرسالة واتساب العميل ولتذكرته. */
+export function handoffSummary(c: {
+  name: string; ticket?: number | null; plan: string | null; insights: Insights; messages: ChatMessage[]; order: ChatOrder | null;
+}): string {
+  const tier = c.messages.findLast((m) => m.tier)?.tier;
+  // آخر كلام العميل، بدون طلب الموظف نفسه
+  const lastQ = c.messages.findLast((m) => m.role === "client" && !/موظف/.test(m.text))?.text;
+  const join = (v?: string[]) => clip((v ?? []).slice(-6).join("، "), 220);
+  return [
+    c.name && `المحل: ${c.name}`,
+    c.ticket && `رقم التذكرة: ${c.ticket}`,
+    c.insights.activity && `النشاط: ${c.insights.activity}`,
+    c.insights.branches && `الفروع: ${c.insights.branches}`,
+    c.plan && `الباقة الحالية: ${c.plan}`,
+    join(c.insights.needs) && `الاحتياج: ${join(c.insights.needs)}`,
+    c.order
+      ? `الطلب المؤكد: ${c.order.tier} — ${c.order.price} ${c.order.period}`
+      : tier && `الباقة المقترحة: ${tier}`,
+    join(c.insights.objections) && `ملاحظات واستفسارات: ${join(c.insights.objections)}`,
+    lastQ && `آخر رسالة: ${clip(lastQ.replace(/\s+/g, " "), 150)}`,
+  ].filter(Boolean).map((l) => `• ${l}`).join("\n");
 }
 
 /* ─── ضبط مخرجات الذكاء ─── */
