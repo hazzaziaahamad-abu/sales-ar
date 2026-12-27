@@ -106,7 +106,7 @@ const CONFIG: OfferConfig = {
     },
     {
       name: "VIP بلس",
-      price: "1079",
+      price: "1049",
       period: "ريال/سنة",
       note: "جميع مزايا VIP بالإضافة إلى فودكس",
       features: ["جميع مزايا VIP", "بالإضافة إلى فودكس Foodics لفرع واحد", "كل فرع إضافي لفودكس ٣٣٠ ريال"],

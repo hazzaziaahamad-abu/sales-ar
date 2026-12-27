@@ -72,7 +72,7 @@ const toLatin = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(
 // أسماء الباقات في التجديدات مكتوبة بأكثر من شكل (الاساسية / Vip / بلس / فودكس…)
 const PLAN_RANK: { re: RegExp; label: string; price: number }[] = [
   { re: /كاشير/, label: "الكاشير", price: 1349 },
-  { re: /بلس|فودكس/, label: "VIP بلس", price: 1079 },
+  { re: /بلس|فودكس/, label: "VIP بلس", price: 1049 },
   { re: /vip/i, label: "VIP", price: 879 },
   { re: /ذهبي/, label: "الذهبية", price: 579 },
   { re: /[أا]ساسي/, label: "الأساسية", price: 349 },

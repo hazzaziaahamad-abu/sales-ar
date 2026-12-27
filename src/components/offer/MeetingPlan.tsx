@@ -635,18 +635,6 @@ function MeetingPlanInner() {
   const [revealed, setRevealed] = useState(0); // أسئلة الاحتياج المفتوحة في «النظام»
   const [calc, setCalc] = useState<Record<string, number>>(() => Object.fromEntries(P.calc.map((f) => [f.key, f.def])));
 
-  const switchProduct = (k: ProductKey) => {
-    if (k === productKey) return;
-    const np = PRODUCTS[k];
-    setProductKey(k);
-    setTierIdx(np.defaultTier);
-    setRewardDemo(null);
-    setRevealed(0);
-    setReady({});
-    setSaveState("idle");
-    setCalc(Object.fromEntries(np.calc.map((f) => [f.key, f.def])));
-  };
-
   // ─── رابط اجتماع مربوط بصفقة (?m=token): اسم العميل والمنتج + تسجيل الفتح والباقة المختارة ───
   // نقرأها مرة وحدة: مزامنة الرابط تغيّر الـ params وما نبغى نسجّل فتح جديد
   const [meetingToken] = useState(() => params.get("m"));
@@ -848,17 +836,9 @@ function MeetingPlanInner() {
             </div>
           </div>
 
-          <div className="mx-auto flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 text-xs font-bold">
-            {(Object.keys(PRODUCTS) as ProductKey[]).map((k) => (
-              <button
-                key={k}
-                onClick={() => switchProduct(k)}
-                className="rounded-full px-3 py-1.5 transition-colors sm:px-4"
-                style={productKey === k ? { background: accentOf(PRODUCTS[k], theme).acc, color: "white" } : { color: "var(--muted)" }}
-              >
-                {PRODUCTS[k].brand}
-              </button>
-            ))}
+          {/* كل صفحة لمنتج واحد: من رابط العميل أو ?p= (بدون مبدّل قدام العميل) */}
+          <div className="mx-auto">
+            <span className="block rounded-full px-4 py-1.5 text-xs font-bold text-white sm:hidden" style={{ background: "var(--acc)" }}>{P.brand}</span>
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
