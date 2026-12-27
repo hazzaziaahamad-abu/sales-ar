@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { agentReply, ensureChat, loadAgentContext, orderOf } from "@/lib/api/meeting-agent-server";
+import { agentReply, ensureChat, loadAgentContext, nameOf, orderOf } from "@/lib/api/meeting-agent-server";
 import { MAX_MESSAGE, MAX_TURNS, type ChatMessage, type ChatView } from "@/lib/meeting-agent";
 
 // حوار العميل مع المساعد الذكي في خطة الاجتماع — عام بالتوكن، ومحدود الحجم والعدد.
@@ -24,8 +24,20 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   const ctx = await loadAgentContext((await params).token);
   if (!ctx) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (ctx === "unavailable") return NextResponse.json({ available: false });
+  const base = { available: true, client_name: nameOf(ctx.meeting) };
+  if (!ctx.meeting.registered_at) {
+    const locked: ChatView = {
+      ...base, registered: false, ticket_number: null, kind: "new", current_plan: null, messages: [], tiers: [], order: null, human_requested: false,
+    };
+    return NextResponse.json(locked, { headers: { "Cache-Control": "no-store" } });
+  }
+  const { data: ticket } = ctx.meeting.ticket_id
+    ? await supabaseAdmin.from("work_tickets").select("ticket_number").eq("id", ctx.meeting.ticket_id).maybeSingle()
+    : { data: null };
   const view: ChatView = {
-    available: true,
+    ...base,
+    registered: true,
+    ticket_number: ticket?.ticket_number ?? null,
     kind: ctx.kind,
     current_plan: ctx.plan,
     messages: ctx.chat?.messages.length ? ctx.chat.messages : [ctx.greeting],
@@ -48,6 +60,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const ctx = await loadAgentContext((await params).token);
   if (!ctx) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (ctx === "unavailable") return NextResponse.json({ error: "المحادثة غير متاحة" }, { status: 409 });
+  if (!ctx.meeting.registered_at) return NextResponse.json({ error: "اكتب اسم المحل ورقم الجوال أول" }, { status: 403 });
   const turns = ctx.chat?.turns ?? 0;
   if (turns >= MAX_TURNS) return NextResponse.json({ error: "وصلنا حد المحادثة — اضغط «كلّم موظف» ونكمل معك" }, { status: 429 });
 

@@ -13,6 +13,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "نظرة عامة",
   "/sales": "المبيعات",
   "/q-sales": "مبيعات Q",
+  "/ai-sales": "مبيعات AI",
   "/renewals": "التجديدات",
   "/satisfaction": "رضا العملاء",
   "/support": "الدعم",
@@ -27,6 +28,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 const PAGE_SUBTITLES: Record<string, string> = {
   "/dashboard": "لوحة تنفيذية مركزة على الإشارات الأهم الآن",
+  "/ai-sales": "عملاء المساعد الذكي من التسجيل لين تأكيد الطلب",
   "/q-sales": "متابعة صفقات فريق Q وخط الأنابيب",
   "/sales": "متابعة الصفقات وخط الأنابيب من مكان واحد",
   "/renewals": "متابعة تجديد العملاء ومعدلات الاحتفاظ",
@@ -44,7 +46,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
 const TIME_FILTERS: TimeFilter[] = ["اليوم", "الأسبوع", "الشهر", "الكل"];
 
 /** صفحات لها فلتر فترة خاص فيها — نخفي فلتر الفترة والشهور العام عشان ما يتكرر. */
-const PAGES_WITH_OWN_PERIOD = new Set(["/meetings", "/meeting-plans", "/finance"]);
+const PAGES_WITH_OWN_PERIOD = new Set(["/meetings", "/meeting-plans", "/ai-sales", "/finance"]);
 
 interface TopbarProps {
   unreadCount?: number;

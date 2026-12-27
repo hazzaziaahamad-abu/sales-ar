@@ -10,7 +10,6 @@ import { ColorBadge } from "@/components/ui/color-badge";
 import { todayLocal } from "@/lib/utils/format";
 import { PRODUCT_LABEL, type ReportRow, type ReportOutcome } from "@/lib/client-meetings";
 import { CLIENT_SCRIPT } from "@/lib/meetings";
-import AgentRequests from "@/components/meetings/agent-requests";
 
 type PeriodKey = "month" | "last" | "90" | "all";
 const PERIODS: [PeriodKey, string][] = [
@@ -173,8 +172,6 @@ export default function MeetingPlansPage() {
       </div>
 
       {error && <div className="rounded-xl border border-cc-red/30 bg-red-dim p-4 text-sm text-cc-red">{error}</div>}
-
-      <AgentRequests />
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
