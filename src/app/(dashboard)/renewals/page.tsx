@@ -103,8 +103,16 @@ import {
   ChevronRight,
   MessageCircle,
 } from "lucide-react";
-import { type SalesType } from "@/lib/sales-types";
+import { SALES_TYPE_LABEL, type SalesType } from "@/lib/sales-types";
+import { isSupportSalesMerged } from "@/lib/sales-merge";
 import { NotRenewedList } from "@/components/renewals/NotRenewedList";
+
+/* شارة القسم اللي جاء منه العميل، بجانب اسمه في الجدول */
+const SALES_TYPE_BADGE: Record<SalesType, string> = {
+  office: "bg-cc-blue/15 text-cc-blue",
+  support: "bg-cc-purple/15 text-cc-purple",
+  q: "bg-cyan/15 text-cyan",
+};
 
 /* ─── Permanently closed cancel reasons — excluded from main list ─── */
 const CLOSED_FOREVER_REASONS = new Set(["اغلاق المحل", "مو حاب يجدد بدون سبب", "الادارة رفضت"]);
@@ -1688,6 +1696,13 @@ export default function RenewalsPage() {
                           >
                             {renewal.customer_name}
                           </button>
+                          {!isSupportSalesMerged(orgId) && (
+                            <span
+                              className={`text-[11px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${SALES_TYPE_BADGE[renewal.sales_type || "support"]}`}
+                            >
+                              {SALES_TYPE_LABEL[renewal.sales_type || "support"]}
+                            </span>
+                          )}
                           {isTarget && !isTargetDone && (
                             <span className="text-[11px] px-1.5 py-0.5 rounded bg-cyan/10 text-cyan font-medium">
                               هدف اليوم
