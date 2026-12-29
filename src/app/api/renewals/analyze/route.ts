@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getAuthUser } from "@/lib/permissions";
+import { getPageAccess } from "@/lib/page-access-server";
 import { describeGeminiError, generateJSONReliable } from "@/lib/ai/gemini";
 import { RETARGET_ANALYSIS_PROMPT } from "@/lib/ai/prompts";
 import { phoneLikePattern, phoneMatchesCore, phoneSearchCore } from "@/lib/phone-search";
@@ -15,29 +15,13 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NOTES_PER_CLIENT = 8;
 const RELATED_PER_CLIENT = 5;
 
-/** من يفتح صفحة التجديدات ويقدر يعدّل — مع المنظمات المسموحة له (null = الكل). */
-async function getAccess(): Promise<{ status: 401 | 403 } | { orgIds: string[] | null }> {
-  const user = await getAuthUser();
-  if (!user) return { status: 401 };
-  const { data } = await supabaseAdmin
-    .from("user_profiles")
-    .select("org_id, extra_org_ids, is_super_admin, is_active, is_read_only, roles(allowed_pages)")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (!data || data.is_active === false || data.is_read_only === true) return { status: 403 };
-  if (data.is_super_admin === true) return { orgIds: null };
-  const role = (Array.isArray(data.roles) ? data.roles[0] : data.roles) as { allowed_pages?: string[] | null } | null;
-  if (!role?.allowed_pages?.includes("renewals")) return { status: 403 };
-  return { orgIds: [data.org_id as string, ...((data.extra_org_ids as string[] | null) ?? [])] };
-}
-
 /**
  * POST /api/renewals/analyze { ids: string[] }
  * تحليل ذكي لعملاء «لم يجدد إلى الآن» — توصية فقط، والموظف هو من ينقل العميل.
  * يحفظ النتيجة على سجل التجديد ويرجّع analyses: { renewalId: RetargetAnalysis }.
  */
 export async function POST(req: NextRequest) {
-  const access = await getAccess();
+  const access = await getPageAccess("renewals");
   if ("status" in access) {
     return NextResponse.json({ error: access.status === 401 ? "سجّل دخولك من جديد" : "ما عندك صلاحية تحليل التجديدات" }, { status: access.status });
   }

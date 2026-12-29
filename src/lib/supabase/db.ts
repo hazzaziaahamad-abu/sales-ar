@@ -1781,6 +1781,32 @@ export async function fetchFollowUpNotes(entityType: "deal" | "renewal" | "ticke
   return (data || []) as FollowUpNote[];
 }
 
+/** متابعات مجموعة سجلات (صفقات/تجديدات/تذاكر)، الأحدث أولاً. */
+export async function fetchFollowUpNotesFor(entityIds: string[]): Promise<FollowUpNote[]> {
+  const supabase = createClient();
+  const PAGE = 1000;
+  const CHUNK = 100; // المعرّفات تُرسل في الرابط — نقسمها حتى لا يطول
+  const chunks: string[][] = [];
+  for (let i = 0; i < entityIds.length; i += CHUNK) chunks.push(entityIds.slice(i, i + CHUNK));
+  const parts = await Promise.all(chunks.map(async (ids) => {
+    const rows: FollowUpNote[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("follow_up_notes")
+        .select("*")
+        .eq("org_id", getOrgId())
+        .in("entity_id", ids)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      rows.push(...((data ?? []) as FollowUpNote[]));
+      if (!data || data.length < PAGE) return rows;
+    }
+  }));
+  return parts.flat();
+}
+
 export async function createFollowUpNote(
   entityType: "deal" | "renewal" | "ticket",
   entityId: string,

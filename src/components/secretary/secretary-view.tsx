@@ -16,6 +16,7 @@ import { OfferVisitsPanel } from "@/components/OfferVisitsPanel";
 import { ManagementChat } from "@/components/ManagementChat";
 import { ClientProfilePanel } from "@/components/client-profile-panel";
 import { YesterdaySummary } from "@/components/secretary/yesterday-summary";
+import { RenewalsReport } from "@/components/secretary/renewals-report";
 import type { ActivityLog } from "@/types";
 import { useAuth } from "@/lib/auth-context";
 import { isSupportSalesMerged } from "@/lib/sales-merge";
@@ -939,7 +940,7 @@ function DailyResultsSystem({
 }
 
 export type SecretarySection =
-  | "compass" | "yesterday" | "briefing" | "meetings" | "hotCold" | "supportHealth" | "renewalHealth"
+  | "compass" | "yesterday" | "briefing" | "renewalsReport" | "meetings" | "hotCold" | "supportHealth" | "renewalHealth"
   | "priorities" | "goal90" | "quickTasks" | "tasks" | "attendance" | "offerVisits";
 
 /** الأقسام المنقولة إلى صفحة «المتابعة اليومية» — لا تظهر في صفحة السكرتير. */
@@ -2432,6 +2433,20 @@ export function SecretaryView({ sections, exclude, embedded = false }: {
               </div>
             </div>
           </div>
+        )}
+      </Section>
+      )}
+
+      {/* ─── ملخص التجديدات: هذا الشهر والقادم ─── */}
+      {show("renewalsReport") && (
+      <Section id="renewalsReport" title="ملخص التجديدات" icon={<RefreshCw className="w-5 h-5 text-sky-400" />} isOpen={expandedSections.renewalsReport !== false} onToggle={toggleSection}>
+        {loading ? <Skeleton className="h-40 rounded-xl" /> : (
+          <RenewalsReport
+            renewals={renewals}
+            deals={deals}
+            onReports={(reports) => setRenewals((prev) => prev.map((r) => reports[r.id] ? { ...r, summary_ai: reports[r.id] } : r))}
+            onOpenProfile={setProfileQuery}
+          />
         )}
       </Section>
       )}
