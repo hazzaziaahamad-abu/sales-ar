@@ -1,4 +1,5 @@
 import type { RetargetAnalysis } from "@/lib/retarget";
+import type { RenewalSummaryAi } from "@/lib/renewal-report";
 import type { SalesType } from "@/lib/sales-types";
 
 export interface Deal {
@@ -217,6 +218,8 @@ export interface Renewal {
   retarget_verified_at?: string | null;
   retarget_verified_by?: string | null;
   retarget_ai?: RetargetAnalysis | null;
+  /** التقرير الذكي في «ملخص التجديدات» بالسكرتير التنفيذي */
+  summary_ai?: RenewalSummaryAi | null;
   created_at: string;
   updated_at: string;
 }
