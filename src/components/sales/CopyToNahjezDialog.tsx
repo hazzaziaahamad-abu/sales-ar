@@ -10,7 +10,7 @@ interface Preview { counts: Record<HrGroup, number>; batch: number; reps: string
 interface Result { copied: number; category: string; remaining: number }
 
 /** نسخ دفعة من عملاء قائمة الطلبات إلى مبيعات نحجز لاستهدافهم بنظام HR — للمدير فقط. */
-export function CopyToNahjezDialog({ onClose }: { onClose: () => void }) {
+export function CopyToNahjezDialog({ onClose, onCopied }: { onClose: () => void; onCopied: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [group, setGroup] = useState<HrGroup>("customers");
   const [size, setSize] = useState(String(HR_BATCH_DEFAULT));
@@ -51,6 +51,7 @@ export function CopyToNahjezDialog({ onClose }: { onClose: () => void }) {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) { setError(json.error || "تعذّر نسخ العملاء"); return; }
       setResult(json);
+      onCopied();
     } catch {
       setError("انقطع الاتصال — تأكد من مبيعات نحجز قبل إعادة المحاولة");
     } finally {
@@ -62,7 +63,7 @@ export function CopyToNahjezDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader className="pr-8">
-          <DialogTitle>{result ? "تم النسخ إلى نحجز" : "نسخ دفعة إلى نحجز — نظام HR"}</DialogTitle>
+          <DialogTitle>{result ? "تم النسخ إلى نحجز" : "نسخ دفعة من قائمة الطلبات — نظام HR"}</DialogTitle>
           <DialogDescription>
             {result
               ? `انضاف ${result.copied} عميل جديد في مبيعات نحجز بتصنيف «${result.category}» — تلقاهم من فلتر «نظام HR». باقي ${result.remaining} في نفس الفئة.`

@@ -360,6 +360,8 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [transferDeal, setTransferDeal] = useState<Deal | null>(null);
   // النقل بين الأقسام: للمدير فقط، وحيث الأقسام منفصلة (قائمة الطلبات)
   const canTransfer = isAdmin && !isImpersonating && hasQSales(orgId);
+  // نسخ عملاء قائمة الطلبات إلى نحجز: الزر في صفحة نحجز فقط
+  const canCopyFromMenu = isAdmin && !isImpersonating && mergedSales;
   const [copyToNahjezOpen, setCopyToNahjezOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -1765,9 +1767,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
               دليل المبيعات
             </Button>
           </Link>
-          {canTransfer && isOffice && (
+          {canCopyFromMenu && (
             <Button variant="outline" onClick={() => setCopyToNahjezOpen(true)}>
-              نسخ دفعة إلى نحجز
+              نسخ دفعة من قائمة الطلبات
             </Button>
           )}
           <Button onClick={openAddModal} className="gap-1.5">
@@ -4087,7 +4089,12 @@ export function SalesSection({ salesType }: SalesPageProps) {
       </Dialog>
 
       {/* ─── نسخ دفعة إلى نحجز لاستهدافها بنظام HR (المدير فقط) ─── */}
-      {canTransfer && copyToNahjezOpen && <CopyToNahjezDialog onClose={() => setCopyToNahjezOpen(false)} />}
+      {canCopyFromMenu && copyToNahjezOpen && (
+        <CopyToNahjezDialog
+          onClose={() => setCopyToNahjezOpen(false)}
+          onCopied={() => { fetchDeals(salesType).then(setDeals).catch(console.error); }}
+        />
+      )}
 
       {/* ─── نقل المبيعة لقسم آخر (المدير فقط) ─── */}
       {canTransfer && transferDeal && (
