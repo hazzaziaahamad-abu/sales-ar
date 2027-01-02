@@ -97,6 +97,8 @@ import {
 } from "lucide-react";
 import MeetingPlanButton from "@/components/sales/MeetingPlanButton";
 import { TransferDealDialog } from "@/components/sales/TransferDealDialog";
+import { CopyToNahjezDialog } from "@/components/sales/CopyToNahjezDialog";
+import { hrBatchOf } from "@/lib/hr-copy";
 import { hasQSales, SALES_TYPE_LABEL, SALES_TYPE_PREFIX, SALES_TYPE_SHORT, salesPagePath, toSalesType, type SalesType } from "@/lib/sales-types";
 
 /* ─── Deal health score ─── */
@@ -358,6 +360,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [transferDeal, setTransferDeal] = useState<Deal | null>(null);
   // النقل بين الأقسام: للمدير فقط، وحيث الأقسام منفصلة (قائمة الطلبات)
   const canTransfer = isAdmin && !isImpersonating && hasQSales(orgId);
+  const [copyToNahjezOpen, setCopyToNahjezOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   /* team performance period filter */
@@ -411,6 +414,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
     if (!dealsTableOpen) {
       setStageFilter(null);
       setCategoryFilter(null);
+      setHrFilter(null);
       setSourceFilter(null);
     }
     setDealsTableOpen((prev) => {
@@ -704,12 +708,15 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const [breakdownRep, setBreakdownRep] = useState<string | null>(null);
   const [breakdownAdder, setBreakdownAdder] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  // عملاء قائمة الطلبات المنسوخون لنظام HR (نحجز): كلهم أو دفعة محددة
+  const [hrFilter, setHrFilter] = useState<"all" | number | null>(null);
   // فلتر مصدر الصفقة (حملة اعلانية، تسويق بالعمولة، ...)
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
   // تبديل القسم (مبيعات/دعم...) يرجّع الفلاتر للكل بدل ما تبقى من القسم السابق
   useEffect(() => {
     setStageFilter(null);
     setCategoryFilter(null);
+    setHrFilter(null);
     setSourceFilter(null);
   }, [salesType]);
   const [targetOnly, setTargetOnly] = useState(false);
@@ -905,6 +912,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   /* category (تصنيف) + daily-target (الهدف) filters */
   const preDupDeals = searchedDeals.filter((d) => {
     if (categoryFilter && (d.category || "") !== categoryFilter) return false;
+    if (hrFilter && (hrFilter === "all" ? !hrBatchOf(d.category) : hrBatchOf(d.category) !== hrFilter)) return false;
     if (sourceFilter && (d.source || "") !== sourceFilter) return false;
     if (targetOnly && !dailyTargetIds.has(d.id)) return false;
     if (callMentionOnly && callMentionIds && !callMentionIds.has(d.id)) return false;
@@ -948,6 +956,10 @@ export function SalesSection({ salesType }: SalesPageProps) {
     ).filter((s) => !(SOURCES as readonly string[]).includes(s));
     return [...SOURCES, ...extra.sort((a, b) => a.localeCompare(b, "ar"))];
   }, [deals]);
+  const hrBatches = useMemo(
+    () => Array.from(new Set(deals.map((d) => hrBatchOf(d.category)).filter((n) => n > 0))).sort((a, b) => b - a),
+    [deals]
+  );
   const categoryOptions = useMemo(
     () =>
       Array.from(
@@ -1035,7 +1047,7 @@ export function SalesSection({ salesType }: SalesPageProps) {
   const totalPages = Math.max(1, Math.ceil(filteredDeals.length / DEALS_PER_PAGE));
   const paginatedDeals = filteredDeals.slice((currentPage - 1) * DEALS_PER_PAGE, currentPage * DEALS_PER_PAGE);
 
-  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, sourceFilter, targetOnly, dupOnly, noLogFilter, issueOnly, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
+  useEffect(() => { setCurrentPage(1); }, [clientSearch, stageFilter, categoryFilter, hrFilter, sourceFilter, targetOnly, dupOnly, noLogFilter, issueOnly, achieveFilter, repFilter, tableDateFilter, tableCustomFrom, tableCustomTo, trialDaysFilter]);
 
   /* Deep-link from قائمة الاستهداف: ?deal=<id> reveals & flashes the row. */
   useEffect(() => {
@@ -1746,13 +1758,18 @@ export function SalesSection({ salesType }: SalesPageProps) {
             })()}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Link href="/sales-guide">
             <Button variant="outline" className="gap-1.5">
               <BookOpen className="w-4 h-4" />
               دليل المبيعات
             </Button>
           </Link>
+          {canTransfer && isOffice && (
+            <Button variant="outline" onClick={() => setCopyToNahjezOpen(true)}>
+              نسخ دفعة إلى نحجز
+            </Button>
+          )}
           <Button onClick={openAddModal} className="gap-1.5">
             <Plus className="w-4 h-4" />
             إضافة مبيع
@@ -2365,6 +2382,26 @@ export function SalesSection({ salesType }: SalesPageProps) {
               ))}
             </select>
           </div>
+          {/* نظام HR — يظهر بعد أول دفعة منسوخة من قائمة الطلبات */}
+          {(hrBatches.length > 0 || hrFilter) && (
+            <select
+              value={hrFilter ?? ""}
+              onChange={(e) => {
+                const value = e.target.value;
+                setHrFilter(value === "all" ? "all" : Number(value) || null);
+                // الدفعة قد تكون من شهر سابق — نعرض كل الفترات
+                if (value) setTableDateFilter(null);
+              }}
+              aria-label="فلتر نظام HR"
+              className={`text-[12px] bg-card border rounded-lg px-2 py-1.5 text-foreground focus:outline-none focus:border-cyan/50 ${hrFilter ? "border-cyan/50 ring-1 ring-cyan/30" : "border-border"}`}
+            >
+              <option value="">نظام HR</option>
+              <option value="all">نظام HR: كل الدفعات</option>
+              {hrBatches.map((n) => (
+                <option key={n} value={n}>نظام HR: دفعة {n}</option>
+              ))}
+            </select>
+          )}
           {/* Source filter */}
           <div className="flex items-center gap-1.5">
             <Megaphone className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -2392,9 +2429,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
             <Target className="w-3.5 h-3.5" />
             الهدف
           </button>
-          {(stageFilter || categoryFilter || sourceFilter || targetOnly) && (
+          {(stageFilter || categoryFilter || hrFilter || sourceFilter || targetOnly) && (
             <button
-              onClick={() => { setStageFilter(null); setCategoryFilter(null); setSourceFilter(null); setTargetOnly(false); }}
+              onClick={() => { setStageFilter(null); setCategoryFilter(null); setHrFilter(null); setSourceFilter(null); setTargetOnly(false); }}
               className="text-[12px] px-2.5 py-1.5 rounded-lg border border-transparent text-muted-foreground hover:text-foreground hover:bg-white/[0.06] transition-colors whitespace-nowrap"
             >
               ✕ مسح الفلاتر
@@ -4048,6 +4085,9 @@ export function SalesSection({ salesType }: SalesPageProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ─── نسخ دفعة إلى نحجز لاستهدافها بنظام HR (المدير فقط) ─── */}
+      {canTransfer && copyToNahjezOpen && <CopyToNahjezDialog onClose={() => setCopyToNahjezOpen(false)} />}
 
       {/* ─── نقل المبيعة لقسم آخر (المدير فقط) ─── */}
       {canTransfer && transferDeal && (
